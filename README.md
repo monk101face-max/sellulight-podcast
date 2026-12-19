@@ -36,3 +36,11 @@ Deploy the repo root to Cloudflare Pages (free `*.pages.dev` URL). Do not attach
 
 ## Data
 Live and backup data are stored separately in the browser (`localStorage`); the backup is never cleared by End Live. Use **Export backup JSON** in the Week Backup tab to move data between devices, and keep the exported Obsidian Markdown in the vault (Git-synced) as the permanent record.
+
+## HUD v2 + Phone Remote PWA
+- `/remote` (alias `/phone`) — installable PWA phone remote (Add to Home Screen): Suno Play/Pause/Next + track switcher, promo trigger/auto-rotator, quick-add Cash App/Venmo/Super Chat/Gift/Membership/Sticker, goal adjuster, test/clear alert, HUD visibility toggles, End Live & Reset with archive + Obsidian export. Room code is remembered on the phone.
+- `/alerts` — automated Super Chat / Super Sticker / Membership / Gift pop-up alerts with Web Audio gold chime (`?sound=0` to mute), detected from `/api/live` no matter who posted the gift (Streamer.bot, control panel, phone).
+- `/promo` — timed promo rotator (Fourthwall merch, Memberships, Cash App, Venmo, website), triggerable from remote/control panel.
+- Dark/gold Live Chat CSS snippet lives in the control panel HUD card (Streamlabs Chat Box & Social Stream Ninja).
+- Schema compatibility: `/api/live?room=...` still accepts the original `{gifts, goalCents, nowPlaying}` payload (Streamer.bot-safe); HUD v2 fields are additive and preserved when older clients omit them. Existing `/hud`, `/donor`, `/now-playing`, `/mic`, `/overlay` routes unchanged.
+- Obsidian Command Center: `obsidian/Sell U Light Podcast/` with dashboard `_Index`, show-prep/post-live templates, Sponsor CRM template, Music/ and Thank-You Posts/.

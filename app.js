@@ -5,6 +5,15 @@
 'use strict';
 const LIVE_KEY = 'sellulight.live.v1';
 const BACKUP_KEY = 'sellulight.backup.v1'; // never reset by End Live
+const DEFAULT_PROMO = [
+  { label: 'MERCH', text: 'Rep the light — official Sell U Light merch', link: 'selly-sell-shop.fourthwall.com' },
+  { label: 'MEMBERSHIP', text: 'Join the Light Family — YouTube Memberships open', link: 'youtube.com/@SellULightPodcast' },
+  { label: 'CASH APP', text: 'Support the show', link: '$SELLYOULIGHT' },
+  { label: 'VENMO', text: 'Support the show', link: '@mindchaosbrew' },
+  { label: 'WEBSITE', text: 'Episodes, music & more', link: 'sellulightpodcast.com' },
+];
+const defaultVisibility = () => ({ donor: true, mic: true, nowPlaying: true, promo: true, alerts: true });
+const defaultPromo = () => ({ enabled: false, index: 0, triggeredAt: '', intervalSec: 12, items: DEFAULT_PROMO });
 const $ = (s) => document.querySelector(s);
 const money = (cents) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format((cents || 0) / 100);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -33,7 +42,7 @@ function ranked(gifts) {
 }
 
 /* ---------- state ---------- */
-function loadLive() { try { const l = JSON.parse(localStorage.getItem(LIVE_KEY)) || {}; return { gifts: l.gifts || [], goalCents: l.goalCents || 50000, nowPlaying: l.nowPlaying || null }; } catch { return { gifts: [], goalCents: 50000, nowPlaying: null }; } }
+function loadLive() { try { const l = JSON.parse(localStorage.getItem(LIVE_KEY)) || {}; return { gifts: l.gifts || [], goalCents: l.goalCents || 50000, nowPlaying: l.nowPlaying || null, promo: l.promo || defaultPromo(), visibility: { ...defaultVisibility(), ...(l.visibility || {}) }, alert: l.alert || null, musicCommand: l.musicCommand || null, endLive: l.endLive || null }; } catch { return { gifts: [], goalCents: 50000, nowPlaying: null, promo: defaultPromo(), visibility: defaultVisibility() }; } }
 function saveLive() { localStorage.setItem(LIVE_KEY, JSON.stringify(live)); pushLive(); }
 function seedBackup() {
   const mk = (donor, platform, dollars, note, date) => ({ id: uid(), donor, platform, cents: Math.round(dollars * 100), note, createdAt: date + 'T20:00:00Z' });
@@ -230,7 +239,7 @@ if (endBtn) { $('#end-date').value = today(); endBtn.addEventListener('click', (
   const stream = { id: uid(), title, date, gifts: live.gifts };
   backup.streams.push(stream); saveBackup();               // backup first — never loses a show
   download(`${date} - ${safeName(title)}.md`, streamNote(stream));
-  live = { gifts: [], goalCents: live.goalCents || 50000, nowPlaying: live.nowPlaying || null }; saveLive(); // reset ONLY the live board + mic meter
+  live = { ...live, gifts: [], goalCents: live.goalCents || 50000, nowPlaying: live.nowPlaying || null }; saveLive(); // reset ONLY the live board + mic meter
   $('#end-title').value = ''; renderAll();
   toast(`Archived to ${isoWeek(date)} backup. Board reset — see you next show! ✨`);
 }); }
@@ -291,7 +300,10 @@ function pushLive() {
     try {
       const res = await fetch('/api/live?room=' + encodeURIComponent(roomCode()), {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ gifts: live.gifts, goalCents: live.goalCents, nowPlaying: live.nowPlaying }),
+        body: JSON.stringify({ gifts: live.gifts, goalCents: live.goalCents, nowPlaying: live.nowPlaying,
+          promo: live.promo || defaultPromo(), visibility: live.visibility || defaultVisibility(),
+          songs: (music?.songs || []).map((s) => ({ id: s.id, title: s.title, artist: s.artist, coverUrl: s.coverUrl?.startsWith('data:') && s.coverUrl.length > 200000 ? '' : s.coverUrl, link: s.link, active: s.active })),
+          alert: live.alert || undefined, musicCommand: live.musicCommand || undefined, endLive: live.endLive || undefined }),
       });
       const el = $('#sync-status');
       if (el) el.textContent = res.ok ? 'Sync: live — OBS HUD updates from this panel (no PIN needed).' : 'Sync: local only right now (same-browser overlay still works).';
@@ -304,7 +316,13 @@ async function pullLive() {
     if (!res.ok) return false;
     const data = await res.json();
     if (!Array.isArray(data.gifts)) return false;
-    live = { gifts: data.gifts, goalCents: data.goalCents || live.goalCents || 50000, nowPlaying: data.nowPlaying || null };
+    live = { ...live, gifts: data.gifts, goalCents: data.goalCents || live.goalCents || 50000,
+      nowPlaying: data.nowPlaying !== undefined ? data.nowPlaying : live.nowPlaying,
+      promo: data.promo || live.promo || defaultPromo(),
+      visibility: { ...defaultVisibility(), ...(data.visibility || live.visibility || {}) },
+      alert: data.alert || live.alert || null,
+      musicCommand: data.musicCommand || live.musicCommand || null,
+      endLive: data.endLive || live.endLive || null, _updatedAt: data.updatedAt || null };
     localStorage.setItem(LIVE_KEY, JSON.stringify(live));
     return true;
   } catch { return false; }
@@ -364,9 +382,14 @@ function micHTML() {
     <div class="mic-readout"><label>SUPER CHAT GOAL</label><b>${pct}%</b><span>${money(raised)} / ${money(goal)}</span></div></div>`;
 }
 function renderHud() {
+  const vis = { ...defaultVisibility(), ...(live.visibility || {}) };
+  const show = (kind, on) => document.querySelectorAll(`[data-hud="${kind}"]`).forEach((el) => { el.style.display = on ? '' : 'none'; });
+  show('donor', vis.donor); show('mic', vis.mic); show('now-playing', vis.nowPlaying); show('promo', vis.promo); show('alerts', vis.alerts);
   document.querySelectorAll('[data-hud="donor"]').forEach((el) => { el.innerHTML = donorHudHTML(); });
   document.querySelectorAll('[data-hud="now-playing"]').forEach((el) => { el.innerHTML = nowPlayingHTML(); });
   document.querySelectorAll('[data-hud="mic"]').forEach((el) => { el.innerHTML = micHTML(); });
+  document.querySelectorAll('[data-hud="promo"]').forEach((el) => { el.innerHTML = promoHTML(); });
+  detectAlerts();
   const stage = $('.hud-stage');
   if (stage) {
     const scale = Math.min(innerWidth / 1920, innerHeight / 1080);
@@ -377,7 +400,7 @@ addEventListener('resize', renderHud);
 function renderObsLinks() {
   const wrap = $('#obs-links'); if (!wrap) return;
   const code = roomCode(); const base = location.origin;
-  const links = [['Unified HUD 1920×1080', '/hud'], ['Donor HUD', '/donor'], ['Now Playing', '/now-playing'], ['Gold Mic Meter', '/mic'], ['Full leaderboard', '/overlay']];
+  const links = [['Unified HUD 1920×1080', '/hud'], ['Donor HUD', '/donor'], ['Now Playing', '/now-playing'], ['Gold Mic Meter', '/mic'], ['Alerts', '/alerts'], ['Promo Rotator', '/promo'], ['Phone Remote 📱', '/remote'], ['Full leaderboard', '/overlay']];
   wrap.innerHTML = links.map(([label, path]) => `<a class="ghost" target="_blank" rel="noopener" href="${path}?room=${code}">${label} ↗</a>`).join('') +
     `<button class="ghost" id="copy-hud">Copy HUD link for OBS</button>`;
   const rc = $('#room-code'); if (rc) rc.value = code;
@@ -491,5 +514,111 @@ $('#export-music-bundle')?.addEventListener('click', () => {
   a.download = 'sell-u-light-music-obsidian-bundle.zip'; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 });
+
+/* ---------- HUD v2: promo rotator + automated alerts ---------- */
+function promoHTML() {
+  const promo = live.promo || defaultPromo();
+  const items = promo.items?.length ? promo.items : DEFAULT_PROMO;
+  const triggered = promo.triggeredAt && (Date.now() - Date.parse(promo.triggeredAt) < 15000);
+  if (!promo.enabled && !triggered) return '<div class="promo-card promo-hidden"></div>';
+  const interval = (promo.intervalSec || 12) * 1000;
+  const idx = ((promo.index || 0) + Math.floor(Date.now() / interval)) % items.length;
+  const item = items[idx];
+  return `<div class="promo-card" key="${idx}"><label>${esc(item.label)}</label><b>${esc(item.text)}</b><span>${esc(item.link)}</span>
+    <div class="promo-dots">${items.map((_, i) => `<i class="${i === idx ? 'on' : ''}"></i>`).join('')}</div></div>`;
+}
+let seenGiftIds = null; const alertQueue = []; let alertShowing = false; let lastAlertId = null;
+function chime() {
+  try {
+    const ctx = chime.ctx || (chime.ctx = new (window.AudioContext || window.webkitAudioContext)());
+    [880, 1174.66, 1567.98].forEach((freq, i) => {
+      const osc = ctx.createOscillator(); const gain = ctx.createGain();
+      osc.type = 'sine'; osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime + i * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.22, ctx.currentTime + i * 0.14 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.14 + 0.7);
+      osc.connect(gain).connect(ctx.destination); osc.start(ctx.currentTime + i * 0.14); osc.stop(ctx.currentTime + i * 0.14 + 0.75);
+    });
+  } catch {}
+}
+function alertLabel(g) {
+  if (g.platform === 'YouTube Gift') return '🎁 GIFTED MEMBERSHIPS';
+  if (g.platform === 'YouTube Membership') return '👑 NEW MEMBER';
+  if ((g.platform || '').includes('Sticker')) return '✨ SUPER STICKER';
+  if (g.platform === 'YouTube Super Chat') return '💛 SUPER CHAT';
+  return '💛 NEW SUPPORTER';
+}
+function showNextAlert() {
+  const el = document.querySelector('[data-hud="alerts"]');
+  if (!el) return;
+  const g = alertQueue.shift();
+  if (!g) { alertShowing = false; el.innerHTML = '<div class="alert-card alert-hidden"></div>'; return; }
+  alertShowing = true;
+  const amount = g.platform === 'YouTube Gift' || g.platform === 'YouTube Membership'
+    ? `${g.count || 1} 🎁 · ${money(g.cents)}` : money(g.cents);
+  el.innerHTML = `<div class="alert-card"><label>${alertLabel(g)}</label><b>${esc(g.donor)}</b>
+    <span class="alert-amt">${amount}</span>${g.note ? `<small>${esc(g.note)}</small>` : ''}
+    <small class="alert-foot">Thank you for selling light ✨</small></div>`;
+  if (new URLSearchParams(location.search).get('sound') !== '0') chime();
+  setTimeout(showNextAlert, 6000);
+}
+function detectAlerts() {
+  if (!document.querySelector('[data-hud="alerts"]')) return;
+  const ids = new Set(live.gifts.map((g) => g.id));
+  if (seenGiftIds === null) { seenGiftIds = ids; lastAlertId = live.alert?.id || null; return; }
+  for (const g of live.gifts) if (!seenGiftIds.has(g.id)) alertQueue.push(g);
+  seenGiftIds = ids;
+  if (live.alert?.id && live.alert.id !== lastAlertId) {
+    lastAlertId = live.alert.id;
+    if (live.alert.cleared) { alertQueue.length = 0; alertShowing = false; const el = document.querySelector('[data-hud="alerts"]'); if (el) el.innerHTML = '<div class="alert-card alert-hidden"></div>'; }
+    else alertQueue.push(live.alert);
+  }
+  if (alertQueue.length && !alertShowing) showNextAlert();
+}
+/* Control panel: adopt phone-remote / Streamer.bot changes + execute commands */
+let lastHandledMusicCmd = localStorage.getItem('sellulight.lastMusicCmd') || '';
+let lastHandledEndLive = localStorage.getItem('sellulight.lastEndLive') || '';
+async function controlPoll() {
+  if (!$('#quick-add')) return;
+  const before = live._updatedAt;
+  if (!(await pullLive())) return;
+  if (live._updatedAt && live._updatedAt === before) return;
+  renderAll();
+  const cmd = live.musicCommand;
+  if (cmd?.id && cmd.id !== lastHandledMusicCmd) {
+    lastHandledMusicCmd = cmd.id; localStorage.setItem('sellulight.lastMusicCmd', cmd.id);
+    if (cmd.action === 'play') { const s = music.songs.find((x) => x.id === cmd.songId) || music.songs.find((x) => x.active); if (s) playSong(s); }
+    else if (cmd.action === 'pause') $('#music-pause')?.click();
+    else if (cmd.action === 'next') nextSong();
+  }
+  const end = live.endLive;
+  if (end?.id && end.id !== lastHandledEndLive && live.gifts.length) {
+    lastHandledEndLive = end.id; localStorage.setItem('sellulight.lastEndLive', end.id);
+    const title = end.title || 'Sell U Light Live'; const date = end.date || today();
+    if (!backup.streams.some((s) => s.id === end.id)) {
+      backup.streams.push({ id: end.id, title, date, gifts: live.gifts }); saveBackup();
+      download(`${date} - ${safeName(title)}.md`, streamNote({ title, date, gifts: live.gifts }));
+    }
+    live = { ...live, gifts: [] }; saveLive(); renderAll();
+    toast('📱 End Live from phone remote — archived + board reset.');
+  }
+}
+if ($('#quick-add')) setInterval(controlPoll, 3000);
+/* Promo + chat CSS controls in the control panel */
+$('#promo-trigger')?.addEventListener('click', () => {
+  live.promo = { ...(live.promo || defaultPromo()), triggeredAt: new Date().toISOString(), index: ((live.promo?.index || 0) + 1) };
+  saveLive(); toast('📣 Promo triggered on HUD.');
+});
+$('#promo-toggle')?.addEventListener('click', () => {
+  live.promo = { ...(live.promo || defaultPromo()), enabled: !live.promo?.enabled };
+  saveLive(); toast(live.promo.enabled ? '📣 Auto-promo rotator ON.' : 'Auto-promo rotator OFF.');
+});
+$('#copy-chat-css')?.addEventListener('click', async () => {
+  const css = $('#chat-css')?.value || '';
+  try { await navigator.clipboard.writeText(css); toast('Dark/gold chat CSS copied 📋'); } catch { $('#chat-css')?.select(); }
+});
+if ('serviceWorker' in navigator && ($('#quick-add') || document.body.dataset.widget === 'remote')) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
 renderAll();
 initSync();

@@ -34,10 +34,47 @@ function cleanState(body) {
       playing: !!np.playing,
     };
   }
+  const cleanStr = (v, n) => String(v || '').slice(0, n);
+  const promoItems = Array.isArray(body.promo?.items) ? body.promo.items.slice(0, 12).map((i) => ({
+    label: cleanStr(i.label, 60), text: cleanStr(i.text, 160), link: cleanStr(i.link, 300),
+  })).filter((i) => i.label || i.text) : undefined;
+  const songs = Array.isArray(body.songs) ? body.songs.slice(0, 100).map((s) => ({
+    id: cleanStr(s.id, 40), title: cleanStr(s.title, 160), artist: cleanStr(s.artist, 120),
+    coverUrl: cleanStr(s.coverUrl, 200000), link: cleanStr(s.link, 300), active: !!s.active,
+  })).filter((s) => s.title) : undefined;
+  const vis = body.visibility && typeof body.visibility === 'object' ? {
+    donor: body.visibility.donor !== false, mic: body.visibility.mic !== false,
+    nowPlaying: body.visibility.nowPlaying !== false, promo: body.visibility.promo !== false,
+    alerts: body.visibility.alerts !== false,
+  } : undefined;
+  const cmd = (c) => c && typeof c === 'object' ? {
+    action: cleanStr(c.action, 30), songId: cleanStr(c.songId, 40),
+    at: cleanStr(c.at, 40), id: cleanStr(c.id, 60),
+    title: cleanStr(c.title, 160), date: cleanStr(c.date, 20),
+  } : undefined;
   return {
     gifts,
     goalCents: Math.max(100, Math.min(100000000, Math.round(Number(body.goalCents) || 50000))),
     nowPlaying,
+    ...(promoItems !== undefined || body.promo ? { promo: {
+      enabled: !!body.promo?.enabled,
+      index: Math.max(0, Math.round(Number(body.promo?.index) || 0)),
+      triggeredAt: cleanStr(body.promo?.triggeredAt, 40),
+      intervalSec: Math.max(5, Math.min(120, Math.round(Number(body.promo?.intervalSec) || 12))),
+      items: promoItems || [],
+    } } : {}),
+    ...(songs !== undefined ? { songs } : {}),
+    ...(vis ? { visibility: vis } : {}),
+    ...(body.alert ? { alert: {
+      id: cleanStr(body.alert.id, 60), donor: cleanStr(body.alert.donor, 80),
+      platform: cleanStr(body.alert.platform, 60),
+      cents: Math.max(0, Math.round(Number(body.alert.cents) || 0)),
+      count: Math.max(1, Math.round(Number(body.alert.count) || 1)),
+      note: cleanStr(body.alert.note, 200), at: cleanStr(body.alert.at, 40),
+      cleared: !!body.alert.cleared,
+    } } : {}),
+    ...(cmd(body.musicCommand) ? { musicCommand: cmd(body.musicCommand) } : {}),
+    ...(cmd(body.endLive) ? { endLive: cmd(body.endLive) } : {}),
     updatedAt: new Date().toISOString(),
   };
 }
@@ -55,6 +92,20 @@ export async function handleLive(request, env) {
     try { body = await request.json(); } catch { return json({ error: 'bad json' }, 400); }
     const state = cleanState(body);
     if (!state) return json({ error: 'bad state' }, 400);
+    // Backward compatible merge: Streamer.bot / older clients POST only
+    // {gifts, goalCents, nowPlaying}. Preserve HUD v2 fields they omit so
+    // promo/visibility/music state never gets wiped by a gift update.
+    try {
+      const raw = await env.LIVE_KV.get(key);
+      if (raw) {
+        const prev = JSON.parse(raw);
+        for (const f of ['promo', 'songs', 'visibility', 'alert', 'musicCommand', 'endLive']) {
+          if (body[f] === undefined && prev[f] !== undefined) state[f] = prev[f];
+        }
+        if (body.nowPlaying === undefined && prev.nowPlaying) state.nowPlaying = prev.nowPlaying;
+        if (body.goalCents === undefined && prev.goalCents) state.goalCents = prev.goalCents;
+      }
+    } catch {}
     await env.LIVE_KV.put(key, JSON.stringify(state));
     return json(state);
   }

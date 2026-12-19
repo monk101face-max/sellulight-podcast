@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sell U Light — Phone Remote</title>
+<meta name="theme-color" content="#0b0b0f">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="remote-body" data-widget="remote">
+<header class="remote-head">
+  <span class="mark">S</span>
+  <div><strong>SELL U LIGHT</strong><small>Phone Remote · 313 · The light is the standard</small></div>
+  <span id="remote-status" class="remote-status">connecting…</span>
+</header>
+<main class="remote-main">
+  <section class="remote-card">
+    <h2>🎵 Suno Music</h2>
+    <div id="remote-np" class="remote-np">Nothing playing</div>
+    <div class="remote-btnrow">
+      <button class="rbtn gold" id="r-play">▶ Play</button>
+      <button class="rbtn" id="r-pause">⏸ Pause</button>
+      <button class="rbtn" id="r-next">⏭ Next</button>
+    </div>
+    <div id="remote-songs" class="remote-songs"></div>
+  </section>
+
+  <section class="remote-card">
+    <h2>💛 Quick-add support</h2>
+    <input id="r-donor" placeholder="Donor handle (@name)" autocomplete="off">
+    <div class="remote-btnrow">
+      <input id="r-amount" type="number" min="0" step="0.01" placeholder="$ amount" inputmode="decimal">
+      <input id="r-count" type="number" min="1" step="1" value="1" aria-label="Gift count">
+    </div>
+    <div class="remote-grid">
+      <button class="rbtn gold" data-add="YouTube Super Chat">💛 Super Chat</button>
+      <button class="rbtn" data-add="Cash App $SELLYOULIGHT">Cash App</button>
+      <button class="rbtn" data-add="Venmo @mindchaosbrew">Venmo</button>
+      <button class="rbtn" data-add="YouTube Gift">🎁 Gift</button>
+      <button class="rbtn" data-add="YouTube Membership">👑 Membership</button>
+      <button class="rbtn" data-add="YouTube Super Sticker">✨ Sticker</button>
+    </div>
+  </section>
+
+  <section class="remote-card">
+    <h2>📣 Promo &amp; alerts</h2>
+    <div class="remote-btnrow">
+      <button class="rbtn gold" id="r-promo-trigger">Trigger promo</button>
+      <button class="rbtn" id="r-promo-toggle">Auto-promo: …</button>
+    </div>
+    <div class="remote-btnrow">
+      <button class="rbtn" id="r-test-alert">Test alert</button>
+      <button class="rbtn" id="r-clear-alert">Clear alert</button>
+    </div>
+    <label class="remote-label">Super Chat goal ($)
+      <span class="remote-btnrow"><input id="r-goal" type="number" min="1" step="1" inputmode="numeric">
+      <button class="rbtn gold" id="r-goal-set">Set goal</button></span>
+    </label>
+    <div id="remote-progress" class="remote-np"></div>
+  </section>
+
+  <section class="remote-card">
+    <h2>👁️ HUD visibility</h2>
+    <div class="remote-grid" id="remote-vis"></div>
+  </section>
+
+  <section class="remote-card danger">
+    <h2>🏁 End the show</h2>
+    <input id="r-end-title" placeholder="Stream title" autocomplete="off">
+    <button class="rbtn gold big" id="r-end-live">End Live &amp; Reset</button>
+    <p class="hint">Archives to the week-over-week backup + Obsidian export, resets the board and Gold Mic. The backup never resets.</p>
+  </section>
+  <p class="hint center">Add to Home Screen for the full app feel. Your room code is remembered on this phone — keep this link private.</p>
+</main>
+<div id="toast" role="status"></div>
+<script src="remote.js"></script>
+</body>
+</html>

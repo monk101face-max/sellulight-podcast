@@ -1,0 +1,15 @@
+{
+  "name": "Sell U Light Phone Remote",
+  "short_name": "Sell U Light",
+  "description": "Dark/gold Detroit 313 phone remote for the Sell U Light Podcast HUD. The light is the standard.",
+  "start_url": "/remote",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0b0f",
+  "theme_color": "#0b0b0f",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "192x192", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icon.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

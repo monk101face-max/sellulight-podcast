@@ -7,6 +7,8 @@
 <meta name="description" content="Dark/gold live donor leaderboard, week-over-week backup tracker, YouTube Community thank-you generator, and Obsidian Markdown exports for the Sell U Light Podcast.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='42' fill='%230b0b0f' stroke='%23d4af37' stroke-width='6'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='%23d4af37' font-family='Georgia'%3ES%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="styles.css">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b0b0f">
 </head>
 <body>
 <header class="topbar">
@@ -81,6 +83,24 @@
       </div>
       <div class="toolbar" id="obs-links"></div>
       <p class="hint" id="sync-status">Sync: preparing…</p>
+      <div class="toolbar"><button id="promo-trigger" class="ghost">📣 Trigger promo now</button>
+      <button id="promo-toggle" class="ghost">Auto-promo rotator ON/OFF</button></div>
+      <details><summary>Dark/gold Live Chat CSS (Streamlabs Chat Box &amp; Social Stream Ninja)</summary>
+      <textarea id="chat-css" rows="12" readonly>/* Sell U Light — dark/gold live chat (Streamlabs Chat Box / Social Stream Ninja custom CSS) */
+body, #chat-box, .chat-box { background: transparent !important; font-family: Inter, Arial, sans-serif; }
+.message, .chat-message, .yt-live-chat-text-message-renderer {
+  background: rgba(11,11,15,.88) !important; border: 1px solid rgba(212,175,55,.55) !important;
+  border-left: 5px solid #d4af37 !important; border-radius: 12px !important;
+  color: #f5efe0 !important; padding: 8px 12px !important; margin: 6px 0 !important;
+}
+.name, .author-name, .username { color: #f3d97b !important; font-weight: 800 !important; }
+.message-text, .text { color: #ffffff !important; }
+.superchat, .paid-message, yt-live-chat-paid-message-renderer {
+  background: linear-gradient(90deg,#2a2210,#171205) !important;
+  border: 2px solid #d4af37 !important; box-shadow: 0 0 22px rgba(212,175,55,.55) !important;
+}
+.badge, .member-badge { filter: sepia(1) saturate(3) hue-rotate(5deg); }</textarea>
+      <button id="copy-chat-css" class="ghost">Copy chat CSS</button></details>
     </div>
   </section>
 
