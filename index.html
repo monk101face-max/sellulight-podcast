@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sell U Light Podcast — Live Donor Leaderboard</title>
+<meta name="description" content="Dark/gold live donor leaderboard, week-over-week backup tracker, YouTube Community thank-you generator, and Obsidian Markdown exports for the Sell U Light Podcast.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='42' fill='%230b0b0f' stroke='%23d4af37' stroke-width='6'/%3E%3Ctext x='50' y='64' font-size='44' text-anchor='middle' fill='%23d4af37' font-family='Georgia'%3ES%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="mark">S</span><div><strong>Sell U Light Podcast</strong><small>Live Donor Leaderboard · Obsidian is the hub</small></div></div>
+  <nav>
+    <button data-view="live" class="nav active">Live</button>
+    <button data-view="backup" class="nav">Week Backup</button>
+    <button data-view="thanks" class="nav">Thank-You Post</button>
+    <a class="nav link" href="overlay.html" target="_blank" rel="noopener">OBS Overlay ↗</a>
+  </nav>
+</header>
+
+<main>
+  <!-- LIVE -->
+  <section id="view-live" class="view active">
+    <div class="hero">
+      <div><p class="eyebrow">● LIVE CONTROL ROOM</p><h1>Every gift. More light.</h1>
+      <p class="sub">Quick-add Super Chats, gifts, memberships, Cash App <b>$SELLYOULIGHT</b> and Venmo <b>@mindchaosbrew</b> as they land.</p></div>
+      <div class="stats">
+        <div class="stat"><span id="stat-total">$0.00</span><label>Stream total</label></div>
+        <div class="stat"><span id="stat-donors">0</span><label>Donors</label></div>
+        <div class="stat"><span id="stat-top">—</span><label>Top supporter</label></div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <form id="quick-add" class="card">
+        <h2>⚡ Quick-add gift</h2>
+        <label>Donor name / handle<input id="f-donor" required autocomplete="off" placeholder="@GoldenHour"></label>
+        <label>Platform
+          <select id="f-platform">
+            <option>YouTube Super Chat</option><option>YouTube Gift</option><option>YouTube Membership</option>
+            <option>Cash App $SELLYOULIGHT</option><option>Venmo @mindchaosbrew</option><option>Other</option>
+          </select></label>
+        <div class="row">
+          <label>Amount (USD)<input id="f-amount" type="number" min="0" step="0.01" required placeholder="25.00"></label>
+          <label>Gift type / note<input id="f-note" autocomplete="off" placeholder="5 gifted memberships"></label>
+        </div>
+        <input type="hidden" id="f-edit-id">
+        <button class="gold big" type="submit" id="add-btn">Add to leaderboard</button>
+        <p class="hint">Tip: press Enter to add fast, mid-stream. Live data survives a refresh.</p>
+      </form>
+
+      <div class="card">
+        <h2>🏆 Top supporters</h2>
+        <ol id="leaderboard" class="board"></ol>
+        <p id="board-empty" class="empty">No gifts yet this stream. The board lights up with the first one.</p>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Recent gifts</h2>
+        <ul id="recent" class="recent"></ul>
+      </div>
+      <div class="card danger-zone">
+        <h2>End the show</h2>
+        <label>Stream title<input id="end-title" placeholder="Sell U Light Live — episode title"></label>
+        <label>Stream date<input id="end-date" type="date"></label>
+        <button id="end-live" class="gold big">End Live &amp; Reset Leaderboard</button>
+        <p class="hint">Archives this stream into the permanent week-over-week backup, downloads its Obsidian <code>.md</code> log, then resets <b>only</b> the live board to zero. The backup never resets.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- BACKUP -->
+  <section id="view-backup" class="view">
+    <div class="hero"><div><p class="eyebrow">PERSISTENT BACKUP · NEVER RESETS</p><h1>Week over week.</h1>
+    <p class="sub">Every ended stream, grouped by ISO week. Export any week straight into your Obsidian vault.</p></div>
+    <div class="stats"><div class="stat"><span id="bk-total">$0.00</span><label>All-time backed up</label></div>
+    <div class="stat"><span id="bk-streams">0</span><label>Streams archived</label></div></div></div>
+    <div class="toolbar">
+      <button id="export-json" class="ghost">Export backup JSON</button>
+      <label class="ghost file">Import backup JSON<input id="import-json" type="file" accept="application/json" hidden></label>
+      <button id="clear-samples" class="ghost">Clear sample data</button>
+    </div>
+    <div id="weeks"></div>
+  </section>
+
+  <!-- THANKS -->
+  <section id="view-thanks" class="view">
+    <div class="hero"><div><p class="eyebrow">YOUTUBE COMMUNITY TAB</p><h1>Say thank you, loud.</h1>
+    <p class="sub">Generate a ready-to-copy shout-out from any week’s backup data.</p></div></div>
+    <div class="card">
+      <label>Week<select id="thanks-week"></select></label>
+      <div class="toolbar"><button id="gen-thanks" class="gold">Generate post</button>
+      <button id="copy-thanks" class="ghost">Copy to clipboard</button>
+      <button id="export-thanks" class="ghost">Download Obsidian .md</button></div>
+      <textarea id="thanks-text" rows="14" placeholder="Your thank-you post will appear here…"></textarea>
+      <p class="hint" id="thanks-status"></p>
+    </div>
+  </section>
+</main>
+
+<footer>Obsidian vault = single source of truth · Exports land in <code>obsidian/Sell U Light Podcast/</code> · Free-tier: GitHub + Cloudflare Pages</footer>
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>
