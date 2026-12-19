@@ -125,7 +125,13 @@ export async function handleLive(request, env) {
   const key = await roomKey(room);
   if (request.method === 'GET') {
     const raw = await env.LIVE_KV.get(key);
-    return json(raw ? JSON.parse(raw) : { gifts: [], goalCents: 50000, goalCount: 50, nowPlaying: null, updatedAt: null });
+    const state = raw ? JSON.parse(raw) : { gifts: [], goalCents: 50000, goalCount: 50, nowPlaying: null, updatedAt: null };
+    // Sub-resources live in their own KV keys so rapid vote/clip/topic writes
+    // never clobber gifts (and vice versa) under KV eventual consistency.
+    for (const f of ['topic', 'vote', 'spotlight', 'clips', 'streamTimer']) {
+      try { const sub = await env.LIVE_KV.get(key + ':' + f); if (sub) state[f] = JSON.parse(sub); } catch {}
+    }
+    return json(state);
   }
   if (request.method === 'POST') {
     let body;
@@ -147,6 +153,11 @@ export async function handleLive(request, env) {
         if (body.goalCount === undefined && prev.goalCount) state.goalCount = prev.goalCount;
       }
     } catch {}
+    for (const f of ['topic', 'vote', 'spotlight', 'clips', 'streamTimer']) {
+      if (body[f] !== undefined && state[f] !== undefined) {
+        try { await env.LIVE_KV.put(key + ':' + f, JSON.stringify(state[f])); } catch {}
+      }
+    }
     await env.LIVE_KV.put(key, JSON.stringify(state));
     return json(state);
   }
@@ -161,11 +172,17 @@ async function loadRoom(request, env) {
   const key = await roomKey(room);
   const raw = await env.LIVE_KV.get(key);
   const state = raw ? JSON.parse(raw) : { gifts: [], goalCents: 50000, goalCount: 50, nowPlaying: null };
+  for (const f of ['topic', 'vote', 'spotlight', 'clips', 'streamTimer']) {
+    try { const sub = await env.LIVE_KV.get(key + ':' + f); if (sub) state[f] = JSON.parse(sub); } catch {}
+  }
   return { room, key, state };
 }
 async function saveRoom(env, key, state) {
-  state.updatedAt = new Date().toISOString();
-  await env.LIVE_KV.put(key, JSON.stringify(state));
+  // Sub-resource endpoints write only their own keys — never the main
+  // gifts state — so they cannot wipe Streamer.bot donations.
+  for (const f of ['topic', 'vote', 'spotlight', 'clips', 'streamTimer']) {
+    if (state[f] !== undefined) await env.LIVE_KV.put(key + ':' + f, JSON.stringify(state[f]));
+  }
 }
 export async function handleTopic(request, env) {
   const r = await loadRoom(request, env); if (r.error) return r.error;
