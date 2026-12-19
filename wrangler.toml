@@ -1,0 +1,7 @@
+name = "sell-u-light-leaderboard"
+pages_build_output_dir = "."
+compatibility_date = "2026-12-19"
+
+[[kv_namespaces]]
+binding = "LIVE_KV"
+id = "c892818b010b4ee4b4489350f29eafef"

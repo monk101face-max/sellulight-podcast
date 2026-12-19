@@ -24,7 +24,14 @@ Dark/gold, broadcast-ready donor leaderboard for the [[Sell U Light Podcast]], b
 - **Obsidian export** — one-click `.md` per stream/week/thank-you post, plus a week bundle `.zip` laid out as `Streams/`, `Weeks/`, `Thank-You Posts/`, `Donors/`.
 
 ## Run / deploy
-Static site, no build step: `index.html`, `overlay.html`, `styles.css`, `app.js`.
+Static site, no build step: `index.html`, `overlay.html`, `styles.css`, `app.js`, plus `_worker.js` (Cloudflare Pages advanced mode) for live OBS sync via a free KV namespace (`LIVE_KV`). No PIN prompt: the control panel generates a private sync code and bakes it into the OBS links it shows you.
+
+## OBS HUD suite (1920×1080, dark/gold Detroit 313 — "The light is the standard")
+- `/hud?room=<sync-code>` — unified full-screen HUD: top-left donor/gifter, bottom-left Suno Now Playing, bottom-right Gold Studio Mic Light Meter, top-right tagline.
+- `/donor`, `/now-playing`, `/mic` (same `?room=` code) — individual widgets to place separately in OBS.
+- `/overlay` — full leaderboard.
+- Music/Suno catalog, tonight's rotation, live player, and Obsidian exports under `obsidian/Sell U Light Podcast/Music/` live in the control panel's Music tab.
+- Super Chat goal is configurable in the control panel; the mic meter resets on End Live & Reset while the week backup is preserved.
 Deploy the repo root to Cloudflare Pages (free `*.pages.dev` URL). Do not attach `sellulightpodcast.com` or change its DNS.
 
 ## Data

@@ -15,7 +15,8 @@
     <button data-view="live" class="nav active">Live</button>
     <button data-view="backup" class="nav">Week Backup</button>
     <button data-view="thanks" class="nav">Thank-You Post</button>
-    <a class="nav link" href="overlay.html" target="_blank" rel="noopener">OBS Overlay ↗</a>
+    <button data-view="music" class="nav">Music / Suno Catalog</button>
+    <a class="nav link" id="nav-hud" href="hud.html" target="_blank" rel="noopener">OBS HUD ↗</a>
   </nav>
 </header>
 
@@ -44,6 +45,7 @@
         <div class="row">
           <label>Amount (USD)<input id="f-amount" type="number" min="0" step="0.01" required placeholder="25.00"></label>
           <label>Gift type / note<input id="f-note" autocomplete="off" placeholder="5 gifted memberships"></label>
+          <label>Gift / membership count<input id="f-count" type="number" min="1" step="1" value="1"></label>
         </div>
         <input type="hidden" id="f-edit-id">
         <button class="gold big" type="submit" id="add-btn">Add to leaderboard</button>
@@ -69,6 +71,16 @@
         <button id="end-live" class="gold big">End Live &amp; Reset Leaderboard</button>
         <p class="hint">Archives this stream into the permanent week-over-week backup, downloads its Obsidian <code>.md</code> log, then resets <b>only</b> the live board to zero. The backup never resets.</p>
       </div>
+    </div>
+    <div class="card">
+      <h2>🎙️ OBS HUD suite (1920×1080)</h2>
+      <p class="hint">Dark/gold Detroit 313 · <b>The light is the standard.</b> Add these as OBS Browser Sources (1920×1080 for the unified HUD). Your private sync code is baked into these links — no PIN prompt, and the overlay updates live from this control panel.</p>
+      <div class="row">
+        <label>Super Chat goal (USD)<input id="goal-amount" type="number" min="1" step="1" value="500"></label>
+        <label>Sync code<input id="room-code" readonly></label>
+      </div>
+      <div class="toolbar" id="obs-links"></div>
+      <p class="hint" id="sync-status">Sync: preparing…</p>
     </div>
   </section>
 
@@ -99,9 +111,47 @@
       <p class="hint" id="thanks-status"></p>
     </div>
   </section>
+  <!-- MUSIC -->
+  <section id="view-music" class="view">
+    <div class="hero"><div><p class="eyebrow">SUNO CATALOG · TONIGHT'S ROTATION</p><h1>Music / Suno Catalog</h1>
+    <p class="sub">Add your Suno songs, tick tonight's rotation, and play them live. The Now Playing card fades in on the HUD bottom-left.</p></div></div>
+    <div class="grid">
+      <form id="song-form" class="card">
+        <h2>🎵 Add / edit song</h2>
+        <input type="hidden" id="s-edit-id">
+        <label>Title<input id="s-title" required placeholder="Song title"></label>
+        <label>Artist<input id="s-artist" placeholder="Whilhelm / Sell U Light"></label>
+        <label>Cover art URL<input id="s-cover" placeholder="https://…/cover.jpg"></label>
+        <label>…or upload cover art<input id="s-cover-file" type="file" accept="image/*"></label>
+        <label>Audio URL<input id="s-audio" placeholder="https://…/song.mp3"></label>
+        <label>…or upload audio<input id="s-audio-file" type="file" accept="audio/*"></label>
+        <label>Custom link / CTA<input id="s-link" placeholder="sellulightpodcast.com"></label>
+        <label class="check"><input type="checkbox" id="s-active" checked> In tonight's active rotation</label>
+        <button class="gold big" type="submit">Save song</button>
+        <p class="hint">URLs are best for audio (browser storage is small). Uploaded files stay in this browser; the Now Playing card syncs title/artist/cover/link to OBS.</p>
+      </form>
+      <div class="card">
+        <h2>▶️ Live player</h2>
+        <div id="now-playing-admin" class="np-admin">Nothing playing yet.</div>
+        <audio id="audio-player" controls style="width:100%;margin:12px 0"></audio>
+        <div class="toolbar">
+          <button id="music-play" class="gold">Play</button>
+          <button id="music-pause" class="ghost">Pause</button>
+          <button id="music-next" class="ghost">Next ⏭</button>
+        </div>
+        <div class="toolbar">
+          <button id="export-catalog" class="ghost">Download catalog .md</button>
+          <button id="export-setlist" class="ghost">Download tonight's setlist .md</button>
+          <button id="export-music-bundle" class="ghost">Obsidian Music bundle (.zip)</button>
+        </div>
+        <p class="hint">Exports land under <code>obsidian/Sell U Light Podcast/Music/</code> in your vault.</p>
+      </div>
+    </div>
+    <div class="card"><h2>Catalog</h2><div id="song-list"></div></div>
+  </section>
 </main>
 
-<footer>Obsidian vault = single source of truth · Exports land in <code>obsidian/Sell U Light Podcast/</code> · Free-tier: GitHub + Cloudflare Pages</footer>
+<footer>Obsidian vault = single source of truth · Exports land in <code>obsidian/Sell U Light Podcast/</code> · Free-tier: GitHub + Cloudflare Pages · The light is the standard</footer>
 <div id="toast" role="status"></div>
 <script src="app.js"></script>
 </body>

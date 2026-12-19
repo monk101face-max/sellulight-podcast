@@ -33,8 +33,8 @@ function ranked(gifts) {
 }
 
 /* ---------- state ---------- */
-function loadLive() { try { return JSON.parse(localStorage.getItem(LIVE_KEY)) || { gifts: [] }; } catch { return { gifts: [] }; } }
-function saveLive() { localStorage.setItem(LIVE_KEY, JSON.stringify(live)); }
+function loadLive() { try { const l = JSON.parse(localStorage.getItem(LIVE_KEY)) || {}; return { gifts: l.gifts || [], goalCents: l.goalCents || 50000, nowPlaying: l.nowPlaying || null }; } catch { return { gifts: [], goalCents: 50000, nowPlaying: null }; } }
+function saveLive() { localStorage.setItem(LIVE_KEY, JSON.stringify(live)); pushLive(); }
 function seedBackup() {
   const mk = (donor, platform, dollars, note, date) => ({ id: uid(), donor, platform, cents: Math.round(dollars * 100), note, createdAt: date + 'T20:00:00Z' });
   return { streams: [
@@ -190,7 +190,7 @@ function renderOverlay() {
   $('#ov-total').textContent = money(total(live.gifts));
   $('#ov-recent').innerHTML = recentHTML(live.gifts.slice(-5), false);
 }
-function renderAll() { renderLive(); renderBackup(); renderOverlay(); }
+function renderAll() { renderLive(); renderBackup(); renderOverlay(); renderMusic(); renderHud(); renderObsLinks(); }
 
 /* ---------- wiring ---------- */
 document.querySelectorAll('.nav[data-view]').forEach((b) => b.addEventListener('click', () => {
@@ -203,7 +203,7 @@ if (form) form.addEventListener('submit', (e) => {
   const donor = $('#f-donor').value.trim(); const cents = Math.round(parseFloat($('#f-amount').value || '0') * 100);
   if (!donor || !(cents > 0)) { toast('Add a donor and an amount first.'); return; }
   const editId = $('#f-edit-id').value;
-  const gift = { id: editId || uid(), donor, platform: $('#f-platform').value, cents, note: $('#f-note').value.trim(), createdAt: new Date().toISOString() };
+  const gift = { id: editId || uid(), donor, platform: $('#f-platform').value, cents, count: Math.max(1, parseInt($('#f-count')?.value || '1', 10) || 1), note: $('#f-note').value.trim(), createdAt: new Date().toISOString() };
   if (editId) live.gifts = live.gifts.map((g) => (g.id === editId ? { ...g, ...gift, createdAt: g.createdAt } : g));
   else live.gifts.push(gift);
   saveLive(); form.reset(); $('#f-edit-id').value = ''; $('#add-btn').textContent = 'Add to leaderboard';
@@ -214,7 +214,7 @@ document.addEventListener('click', (e) => {
   if (del) { live.gifts = live.gifts.filter((g) => g.id !== del); saveLive(); renderAll(); }
   if (edit) { const g = live.gifts.find((x) => x.id === edit); if (!g) return;
     $('#f-donor').value = g.donor; $('#f-platform').value = g.platform; $('#f-amount').value = (g.cents / 100).toFixed(2);
-    $('#f-note').value = g.note || ''; $('#f-edit-id').value = g.id; $('#add-btn').textContent = 'Save changes'; $('#f-donor').focus(); }
+    $('#f-note').value = g.note || ''; if ($('#f-count')) $('#f-count').value = g.count || 1; $('#f-edit-id').value = g.id; $('#add-btn').textContent = 'Save changes'; $('#f-donor').focus(); }
   const ws = weeks();
   if (e.target.dataset?.weekMd) { const w = ws.find((x) => x.week === e.target.dataset.weekMd); download(`${w.week} Sell U Light Week.md`, weekNote(w)); }
   if (e.target.dataset?.weekZip) { const w = ws.find((x) => x.week === e.target.dataset.weekZip); downloadWeekBundle(w); toast('Obsidian bundle downloading 📦'); }
@@ -230,7 +230,7 @@ if (endBtn) { $('#end-date').value = today(); endBtn.addEventListener('click', (
   const stream = { id: uid(), title, date, gifts: live.gifts };
   backup.streams.push(stream); saveBackup();               // backup first — never loses a show
   download(`${date} - ${safeName(title)}.md`, streamNote(stream));
-  live = { gifts: [] }; saveLive();                          // reset ONLY the live board
+  live = { gifts: [], goalCents: live.goalCents || 50000, nowPlaying: live.nowPlaying || null }; saveLive(); // reset ONLY the live board + mic meter
   $('#end-title').value = ''; renderAll();
   toast(`Archived to ${isoWeek(date)} backup. Board reset — see you next show! ✨`);
 }); }
@@ -268,6 +268,228 @@ const clearSamples = $('#clear-samples');
 if (clearSamples) clearSamples.addEventListener('click', () => {
   backup.streams = backup.streams.filter((s) => !s.sample); saveBackup(); renderAll(); toast('Sample data cleared.');
 });
-window.addEventListener('storage', renderAll);
-if ($('#ov-board')) setInterval(renderOverlay, 2000);
+window.addEventListener('storage', () => { live = loadLive(); music = loadMusic(); renderAll(); });
+
+/* ---------- HUD suite: donor/gifter, Suno now-playing, gold mic goal meter ---------- */
+const MUSIC_KEY = 'sellulight.music.v1';
+const ROOM_KEY = 'sellulight.roomCode';
+function loadMusic() { try { const m = JSON.parse(localStorage.getItem(MUSIC_KEY)); if (m && Array.isArray(m.songs)) return m; } catch {} return { songs: [] }; }
+let music = loadMusic();
+function saveMusic() { try { localStorage.setItem(MUSIC_KEY, JSON.stringify(music)); } catch { toast('Browser storage full — use audio/cover URLs instead of uploads.'); } }
+function roomCode() {
+  const fromUrl = new URLSearchParams(location.search).get('room');
+  if (fromUrl) return fromUrl;
+  let code = localStorage.getItem(ROOM_KEY);
+  if (!code) { code = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem(ROOM_KEY, code); }
+  return code;
+}
+let pushTimer = null;
+function pushLive() {
+  if (!$('#quick-add')) return; // only the control panel writes; OBS widgets read
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(async () => {
+    try {
+      const res = await fetch('/api/live?room=' + encodeURIComponent(roomCode()), {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ gifts: live.gifts, goalCents: live.goalCents, nowPlaying: live.nowPlaying }),
+      });
+      const el = $('#sync-status');
+      if (el) el.textContent = res.ok ? 'Sync: live — OBS HUD updates from this panel (no PIN needed).' : 'Sync: local only right now (same-browser overlay still works).';
+    } catch { const el = $('#sync-status'); if (el) el.textContent = 'Sync: local only right now (same-browser overlay still works).'; }
+  }, 250);
+}
+async function pullLive() {
+  try {
+    const res = await fetch('/api/live?room=' + encodeURIComponent(roomCode()), { cache: 'no-store' });
+    if (!res.ok) return false;
+    const data = await res.json();
+    if (!Array.isArray(data.gifts)) return false;
+    live = { gifts: data.gifts, goalCents: data.goalCents || live.goalCents || 50000, nowPlaying: data.nowPlaying || null };
+    localStorage.setItem(LIVE_KEY, JSON.stringify(live));
+    return true;
+  } catch { return false; }
+}
+function initSync() {
+  const isWidget = document.body.dataset.widget || $('#ov-board');
+  if (isWidget) {
+    const tick = async () => { await pullLive(); renderOverlay(); renderHud(); };
+    tick(); setInterval(tick, 3000);
+  } else if ($('#quick-add')) { pushLive(); }
+}
+function topSupporter(gifts) {
+  return ranked(gifts.filter((g) => ['YouTube Super Chat', 'Cash App $SELLYOULIGHT', 'Venmo @mindchaosbrew'].includes(g.platform)))[0] || null;
+}
+function topGifter(gifts) {
+  const map = new Map();
+  for (const g of gifts.filter((x) => ['YouTube Gift', 'YouTube Membership'].includes(x.platform))) {
+    const key = g.donor.trim().toLowerCase(); const old = map.get(key);
+    map.set(key, { donor: old?.donor ?? g.donor.trim(), count: (old?.count ?? 0) + (g.count || 1), cents: (old?.cents ?? 0) + g.cents });
+  }
+  return [...map.values()].sort((a, b) => b.count - a.count || b.cents - a.cents)[0] || null;
+}
+function superChatTotal(gifts) { return total(gifts.filter((g) => g.platform === 'YouTube Super Chat')); }
+function donorHudHTML() {
+  const s = topSupporter(live.gifts); const g = topGifter(live.gifts);
+  return `<div class="hud-header"><span>SELL U LIGHT PODCAST</span><span class="hud-313">313</span></div>
+  <div class="hud-rows">
+    <div class="hud-row"><label>TOP SUPPORTER</label><div class="hud-who">${s ? esc(s.donor) : '— be the first light —'}</div><div class="hud-amt">${s ? money(s.cents) : ''}</div></div>
+    <div class="hud-row"><label>TOP GIFTER</label><div class="hud-who">${g ? esc(g.donor) : '— gift a membership —'}</div><div class="hud-amt">${g ? g.count + ' 🎁' : ''}</div></div>
+  </div>`;
+}
+function nowPlayingHTML() {
+  const np = live.nowPlaying;
+  if (!np || !np.title) return '<div class="np-card hidden-card"></div>';
+  const cover = np.coverUrl && !np.coverUrl.startsWith('data:') ? np.coverUrl : (np.coverUrl || '');
+  return `<div class="np-card ${np.playing ? 'playing' : 'paused'}">
+    ${cover ? `<img class="np-cover" src="${esc(cover)}" alt="">` : '<div class="np-cover np-cover-fallback">S</div>'}
+    <div class="np-meta"><label>NOW PLAYING</label><b>${esc(np.title)}</b><span>${esc(np.artist || 'Sell U Light')}</span>${np.link ? `<small>${esc(np.link)}</small>` : ''}</div>
+    <div class="np-eq"><i></i><i></i><i></i><i></i></div></div>`;
+}
+function micHTML() {
+  const goal = live.goalCents || 50000; const raised = superChatTotal(live.gifts);
+  const pct = Math.min(100, goal ? Math.round((raised / goal) * 100) : 0);
+  const bars = Array.from({ length: 10 }, (_, i) => `<rect class="mic-bar ${pct >= (i + 1) * 10 ? 'lit' : ''}" x="58" y="${150 - i * 11}" width="64" height="7" rx="3.5" style="opacity:${pct >= (i + 1) * 10 ? 0.55 + i * 0.05 : 0.14}"/>`).join('');
+  return `<div class="mic-wrap ${pct >= 100 ? 'radiant' : ''}" style="--glow:${pct / 100}">
+    <svg class="mic-svg" viewBox="0 0 180 260" role="img" aria-label="Gold studio mic light meter">
+      <defs><linearGradient id="goldg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3d97b"/><stop offset="1" stop-color="#9a7b1e"/></linearGradient>
+      <clipPath id="micclip"><rect x="48" y="18" width="84" height="150" rx="42"/></clipPath></defs>
+      <rect x="48" y="18" width="84" height="150" rx="42" fill="#14141c" stroke="url(#goldg)" stroke-width="4"/>
+      <g clip-path="url(#micclip)">${bars}
+      ${Array.from({ length: 7 }, (_, i) => `<line x1="${62 + i * 10}" y1="22" x2="${62 + i * 10}" y2="164" stroke="#d4af37" stroke-opacity="0.25" stroke-width="2"/>`).join('')}</g>
+      <path d="M30 105 a60 60 0 0 0 120 0" fill="none" stroke="url(#goldg)" stroke-width="6" stroke-linecap="round"/>
+      <line x1="90" y1="168" x2="90" y2="218" stroke="url(#goldg)" stroke-width="7" stroke-linecap="round"/>
+      <line x1="52" y1="232" x2="128" y2="232" stroke="url(#goldg)" stroke-width="7" stroke-linecap="round"/>
+      <circle cx="90" cy="93" r="${26 + pct * 0.35}" fill="#d4af37" opacity="${pct / 100 * 0.22}"/>
+    </svg>
+    <div class="mic-readout"><label>SUPER CHAT GOAL</label><b>${pct}%</b><span>${money(raised)} / ${money(goal)}</span></div></div>`;
+}
+function renderHud() {
+  document.querySelectorAll('[data-hud="donor"]').forEach((el) => { el.innerHTML = donorHudHTML(); });
+  document.querySelectorAll('[data-hud="now-playing"]').forEach((el) => { el.innerHTML = nowPlayingHTML(); });
+  document.querySelectorAll('[data-hud="mic"]').forEach((el) => { el.innerHTML = micHTML(); });
+  const stage = $('.hud-stage');
+  if (stage) {
+    const scale = Math.min(innerWidth / 1920, innerHeight / 1080);
+    stage.style.transform = `translate(-50%,-50%) scale(${scale})`;
+  }
+}
+addEventListener('resize', renderHud);
+function renderObsLinks() {
+  const wrap = $('#obs-links'); if (!wrap) return;
+  const code = roomCode(); const base = location.origin;
+  const links = [['Unified HUD 1920×1080', '/hud'], ['Donor HUD', '/donor'], ['Now Playing', '/now-playing'], ['Gold Mic Meter', '/mic'], ['Full leaderboard', '/overlay']];
+  wrap.innerHTML = links.map(([label, path]) => `<a class="ghost" target="_blank" rel="noopener" href="${path}?room=${code}">${label} ↗</a>`).join('') +
+    `<button class="ghost" id="copy-hud">Copy HUD link for OBS</button>`;
+  const rc = $('#room-code'); if (rc) rc.value = code;
+  const nav = $('#nav-hud'); if (nav) nav.href = '/hud?room=' + code;
+  const goal = $('#goal-amount'); if (goal && document.activeElement !== goal) goal.value = Math.round((live.goalCents || 50000) / 100);
+  const copy = $('#copy-hud');
+  if (copy) copy.onclick = async () => { try { await navigator.clipboard.writeText(`${base}/hud?room=${code}`); toast('HUD link copied for OBS 📋'); } catch { toast(`${base}/hud?room=${code}`); } };
+}
+const goalInput = $('#goal-amount');
+if (goalInput) goalInput.addEventListener('change', () => {
+  live.goalCents = Math.max(100, Math.round(parseFloat(goalInput.value || '500') * 100));
+  saveLive(); renderHud(); toast(`Super Chat goal set: ${money(live.goalCents)} 🎙️`);
+});
+
+/* ---------- Music / Suno catalog ---------- */
+function renderMusic() {
+  const list = $('#song-list'); if (!list) return;
+  list.innerHTML = music.songs.length ? music.songs.map((s) => `<div class="song-row">
+    ${s.coverUrl ? `<img src="${esc(s.coverUrl)}" alt="">` : '<div class="song-cover-fallback">S</div>'}
+    <div class="song-meta"><b>${esc(s.title)}</b><span>${esc(s.artist || '')}</span><small>${esc(s.link || '')}</small></div>
+    <label class="check"><input type="checkbox" data-song-active="${s.id}" ${s.active ? 'checked' : ''}> Tonight</label>
+    <button class="mini" data-song-play="${s.id}">Play</button>
+    <button class="mini" data-song-edit="${s.id}">Edit</button>
+    <button class="mini" data-song-del="${s.id}">Remove</button></div>`).join('')
+    : '<p class="empty">No songs yet. Add your first Suno track on the left.</p>';
+  const np = live.nowPlaying;
+  const admin = $('#now-playing-admin');
+  if (admin) admin.innerHTML = np?.title ? `<b>${np.playing ? '▶️' : '⏸️'} ${esc(np.title)}</b> — ${esc(np.artist || '')}` : 'Nothing playing yet.';
+}
+function playSong(song) {
+  if (!song) { toast('Tick a song for tonight\'s rotation first.'); return; }
+  const player = $('#audio-player');
+  live.nowPlaying = { songId: song.id, title: song.title, artist: song.artist, coverUrl: song.coverUrl, link: song.link, playing: true };
+  saveLive(); renderMusic(); renderHud();
+  if (player && song.audioUrl) { if (player.dataset.songId !== song.id) { player.src = song.audioUrl; player.dataset.songId = song.id; } player.play().catch(() => toast('Tap Play in the player to start audio.')); }
+  else toast('Now Playing card is live on the HUD (add an audio URL to hear it here).');
+}
+function nextSong() {
+  const active = music.songs.filter((s) => s.active);
+  if (!active.length) { toast('No songs in tonight\'s rotation.'); return; }
+  const idx = active.findIndex((s) => s.id === live.nowPlaying?.songId);
+  playSong(active[(idx + 1) % active.length]);
+}
+const songForm = $('#song-form');
+if (songForm) songForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const readFile = (input) => new Promise((resolve) => {
+    const f = input.files?.[0]; if (!f) return resolve('');
+    const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => resolve(''); r.readAsDataURL(f);
+  });
+  const editId = $('#s-edit-id').value;
+  const existing = music.songs.find((s) => s.id === editId);
+  const song = {
+    id: editId || uid(), title: $('#s-title').value.trim(), artist: $('#s-artist').value.trim(),
+    coverUrl: (await readFile($('#s-cover-file'))) || $('#s-cover').value.trim() || existing?.coverUrl || '',
+    audioUrl: (await readFile($('#s-audio-file'))) || $('#s-audio').value.trim() || existing?.audioUrl || '',
+    link: $('#s-link').value.trim(), active: $('#s-active').checked,
+  };
+  if (!song.title) return;
+  music.songs = editId ? music.songs.map((s) => (s.id === editId ? song : s)) : [...music.songs, song];
+  saveMusic(); songForm.reset(); $('#s-edit-id').value = ''; $('#s-active').checked = true;
+  renderMusic(); toast(`🎵 Saved “${song.title}” to the Suno catalog.`);
+});
+document.addEventListener('click', (e) => {
+  const d = e.target.dataset || {};
+  if (d.songPlay) playSong(music.songs.find((s) => s.id === d.songPlay));
+  if (d.songDel) { music.songs = music.songs.filter((s) => s.id !== d.songDel); saveMusic(); renderMusic(); }
+  if (d.songEdit) { const s = music.songs.find((x) => x.id === d.songEdit); if (!s) return;
+    $('#s-edit-id').value = s.id; $('#s-title').value = s.title; $('#s-artist').value = s.artist || '';
+    $('#s-cover').value = s.coverUrl?.startsWith('data:') ? '' : (s.coverUrl || '');
+    $('#s-audio').value = s.audioUrl?.startsWith('data:') ? '' : (s.audioUrl || '');
+    $('#s-link').value = s.link || ''; $('#s-active').checked = !!s.active;
+    document.querySelector('[data-view="music"]')?.click(); $('#s-title').focus(); }
+});
+document.addEventListener('change', (e) => {
+  const id = e.target.dataset?.songActive;
+  if (id) { music.songs = music.songs.map((s) => (s.id === id ? { ...s, active: e.target.checked } : s)); saveMusic(); }
+});
+const player = $('#audio-player');
+if (player) {
+  player.addEventListener('ended', nextSong);
+  player.addEventListener('pause', () => { if (live.nowPlaying?.playing && !player.ended) { live.nowPlaying.playing = false; saveLive(); renderMusic(); renderHud(); } });
+  player.addEventListener('play', () => { if (live.nowPlaying && !live.nowPlaying.playing) { live.nowPlaying.playing = true; saveLive(); renderMusic(); renderHud(); } });
+}
+$('#music-play')?.addEventListener('click', () => {
+  const current = music.songs.find((s) => s.id === live.nowPlaying?.songId);
+  if (current && player?.src) { live.nowPlaying.playing = true; saveLive(); player.play().catch(() => {}); renderMusic(); renderHud(); }
+  else playSong(music.songs.find((s) => s.active) || music.songs[0]);
+});
+$('#music-pause')?.addEventListener('click', () => {
+  player?.pause();
+  if (live.nowPlaying) { live.nowPlaying.playing = false; saveLive(); renderMusic(); renderHud(); }
+});
+$('#music-next')?.addEventListener('click', nextSong);
+function catalogNote(onlyActive) {
+  const songs = music.songs.filter((s) => !onlyActive || s.active);
+  const title = onlyActive ? `Setlist — ${today()}` : 'Suno Catalog';
+  const rows = songs.map((s, i) => `| ${i + 1} | ${s.title.replace(/\|/g, '/')} | ${(s.artist || '').replace(/\|/g, '/')} | ${s.active ? 'yes' : 'no'} | ${s.link || ''} |`).join('\n');
+  return `---\ntitle: ${yamlStr(title)}\ntype: ${onlyActive ? 'setlist' : 'music-catalog'}\nshow: Sell U Light Podcast\ndate: ${today()}\nweek: ${isoWeek(today())}\nsong_count: ${songs.length}\ntags:\n  - sell-u-light\n  - music\n  - suno\n---\n\n# ${title}\n\n[[Sell U Light Podcast]] · [[_Index - Sell U Light Podcast]] · [[Suno Catalog]]\n\n| # | Title | Artist | Tonight | Link |\n|---:|---|---|---|---|\n${rows}\n\n${songs.map((s) => `## ${s.title}\n\n- Artist: ${s.artist || ''}\n- Link/CTA: ${s.link || ''}\n- Cover: ${s.coverUrl && !s.coverUrl.startsWith('data:') ? s.coverUrl : '(uploaded in app)'}\n- Audio: ${s.audioUrl && !s.audioUrl.startsWith('data:') ? s.audioUrl : '(uploaded in app)'}\n`).join('\n')}`;
+}
+$('#export-catalog')?.addEventListener('click', () => download('Suno Catalog.md', catalogNote(false)));
+$('#export-setlist')?.addEventListener('click', () => download(`Setlist - ${today()}.md`, catalogNote(true)));
+$('#export-music-bundle')?.addEventListener('click', () => {
+  const base = 'obsidian/Sell U Light Podcast/Music';
+  const files = [
+    { name: `${base}/Suno Catalog.md`, content: catalogNote(false) },
+    { name: `${base}/Setlist - ${today()}.md`, content: catalogNote(true) },
+  ];
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(zipStore(files));
+  a.download = 'sell-u-light-music-obsidian-bundle.zip'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+});
 renderAll();
+initSync();
