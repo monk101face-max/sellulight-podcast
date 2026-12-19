@@ -21,7 +21,7 @@ function cleanState(body) {
     count: Math.max(1, Math.min(100000, Math.round(Number(g.count) || 1))),
     note: String(g.note || '').slice(0, 200),
     createdAt: String(g.createdAt || '').slice(0, 40),
-  })).filter((g) => g.donor && g.cents > 0);
+  })).filter((g) => g.donor && (g.cents > 0 || g.platform === 'YouTube Gift' || g.platform === 'YouTube Membership')); // $0 gift/membership entries count toward Top Gifter + alerts, never the Super Chat total
   let nowPlaying = null;
   if (body.nowPlaying && body.nowPlaying.title) {
     const np = body.nowPlaying;

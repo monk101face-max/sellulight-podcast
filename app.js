@@ -43,7 +43,13 @@ function ranked(gifts) {
 
 /* ---------- state ---------- */
 function loadLive() { try { const l = JSON.parse(localStorage.getItem(LIVE_KEY)) || {}; return { gifts: l.gifts || [], goalCents: l.goalCents || 50000, nowPlaying: l.nowPlaying || null, promo: l.promo || defaultPromo(), visibility: { ...defaultVisibility(), ...(l.visibility || {}) }, alert: l.alert || null, musicCommand: l.musicCommand || null, endLive: l.endLive || null }; } catch { return { gifts: [], goalCents: 50000, nowPlaying: null, promo: defaultPromo(), visibility: defaultVisibility() }; } }
-function saveLive() { localStorage.setItem(LIVE_KEY, JSON.stringify(live)); pushLive(); }
+function saveLive(opts = {}) { localStorage.setItem(LIVE_KEY, JSON.stringify(live)); pushLive(opts); }
+function mergeGifts(remoteGifts, localGifts) {
+  const byId = new Map();
+  for (const g of remoteGifts || []) if (g?.id) byId.set(g.id, g);
+  for (const g of localGifts || []) if (g?.id) byId.set(g.id, g); // local edit wins on same id
+  return [...byId.values()].sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+}
 function seedBackup() {
   const mk = (donor, platform, dollars, note, date) => ({ id: uid(), donor, platform, cents: Math.round(dollars * 100), note, createdAt: date + 'T20:00:00Z' });
   return { streams: [
@@ -209,10 +215,10 @@ document.querySelectorAll('.nav[data-view]').forEach((b) => b.addEventListener('
 const form = $('#quick-add');
 if (form) form.addEventListener('submit', (e) => {
   e.preventDefault();
-  const donor = $('#f-donor').value.trim(); const cents = Math.round(parseFloat($('#f-amount').value || '0') * 100);
-  if (!donor || !(cents > 0)) { toast('Add a donor and an amount first.'); return; }
+  const donor = $('#f-donor').value.trim(); const platform = $('#f-platform').value; const cents = Math.round(parseFloat($('#f-amount').value || '0') * 100);
+  if (!donor || (!(cents > 0) && !['YouTube Gift', 'YouTube Membership'].includes(platform))) { toast('Add a donor and an amount first ($0 is fine for Gift/Membership).'); return; }
   const editId = $('#f-edit-id').value;
-  const gift = { id: editId || uid(), donor, platform: $('#f-platform').value, cents, count: Math.max(1, parseInt($('#f-count')?.value || '1', 10) || 1), note: $('#f-note').value.trim(), createdAt: new Date().toISOString() };
+  const gift = { id: editId || uid(), donor, platform, cents, count: Math.max(1, parseInt($('#f-count')?.value || '1', 10) || 1), note: $('#f-note').value.trim(), createdAt: new Date().toISOString() };
   if (editId) live.gifts = live.gifts.map((g) => (g.id === editId ? { ...g, ...gift, createdAt: g.createdAt } : g));
   else live.gifts.push(gift);
   saveLive(); form.reset(); $('#f-edit-id').value = ''; $('#add-btn').textContent = 'Add to leaderboard';
@@ -220,7 +226,7 @@ if (form) form.addEventListener('submit', (e) => {
 });
 document.addEventListener('click', (e) => {
   const del = e.target.dataset?.del, edit = e.target.dataset?.edit;
-  if (del) { live.gifts = live.gifts.filter((g) => g.id !== del); saveLive(); renderAll(); }
+  if (del) { live.gifts = live.gifts.filter((g) => g.id !== del); saveLive({ force: true }); renderAll(); }
   if (edit) { const g = live.gifts.find((x) => x.id === edit); if (!g) return;
     $('#f-donor').value = g.donor; $('#f-platform').value = g.platform; $('#f-amount').value = (g.cents / 100).toFixed(2);
     $('#f-note').value = g.note || ''; if ($('#f-count')) $('#f-count').value = g.count || 1; $('#f-edit-id').value = g.id; $('#add-btn').textContent = 'Save changes'; $('#f-donor').focus(); }
@@ -239,7 +245,7 @@ if (endBtn) { $('#end-date').value = today(); endBtn.addEventListener('click', (
   const stream = { id: uid(), title, date, gifts: live.gifts };
   backup.streams.push(stream); saveBackup();               // backup first — never loses a show
   download(`${date} - ${safeName(title)}.md`, streamNote(stream));
-  live = { ...live, gifts: [], goalCents: live.goalCents || 50000, nowPlaying: live.nowPlaying || null }; saveLive(); // reset ONLY the live board + mic meter
+  live = { ...live, gifts: [], goalCents: live.goalCents || 50000, nowPlaying: live.nowPlaying || null }; saveLive({ force: true }); // reset ONLY the live board + mic meter
   $('#end-title').value = ''; renderAll();
   toast(`Archived to ${isoWeek(date)} backup. Board reset — see you next show! ✨`);
 }); }
@@ -293,11 +299,23 @@ function roomCode() {
   return code;
 }
 let pushTimer = null;
-function pushLive() {
+function pushLive(opts = {}) {
   if (!$('#quick-add')) return; // only the control panel writes; OBS widgets read
   clearTimeout(pushTimer);
   pushTimer = setTimeout(async () => {
     try {
+      if (!opts.force) {
+        // Pull/merge first (by entry id) so Streamer.bot donations pushed
+        // while this panel was closed are never wiped by stale localStorage.
+        try {
+          const cur = await (await fetch('/api/live?room=' + encodeURIComponent(roomCode()), { cache: 'no-store' })).json();
+          if (Array.isArray(cur.gifts)) {
+            const merged = mergeGifts(cur.gifts, live.gifts);
+            if (merged.length !== live.gifts.length) { live.gifts = merged; localStorage.setItem(LIVE_KEY, JSON.stringify(live)); renderAll(); }
+            else live.gifts = merged;
+          }
+        } catch {}
+      }
       const res = await fetch('/api/live?room=' + encodeURIComponent(roomCode()), {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ gifts: live.gifts, goalCents: live.goalCents, nowPlaying: live.nowPlaying,
@@ -316,7 +334,7 @@ async function pullLive() {
     if (!res.ok) return false;
     const data = await res.json();
     if (!Array.isArray(data.gifts)) return false;
-    live = { ...live, gifts: data.gifts, goalCents: data.goalCents || live.goalCents || 50000,
+    live = { ...live, gifts: $('#quick-add') ? mergeGifts(data.gifts, live.gifts) : data.gifts, goalCents: data.goalCents || live.goalCents || 50000,
       nowPlaying: data.nowPlaying !== undefined ? data.nowPlaying : live.nowPlaying,
       promo: data.promo || live.promo || defaultPromo(),
       visibility: { ...defaultVisibility(), ...(data.visibility || live.visibility || {}) },
@@ -332,7 +350,7 @@ function initSync() {
   if (isWidget) {
     const tick = async () => { await pullLive(); renderOverlay(); renderHud(); };
     tick(); setInterval(tick, 3000);
-  } else if ($('#quick-add')) { pushLive(); }
+  } else if ($('#quick-add')) { pullLive().then(() => { renderAll(); pushLive(); }); }
 }
 function topSupporter(gifts) {
   return ranked(gifts.filter((g) => ['YouTube Super Chat', 'Cash App $SELLYOULIGHT', 'Venmo @mindchaosbrew'].includes(g.platform)))[0] || null;
@@ -599,7 +617,7 @@ async function controlPoll() {
       backup.streams.push({ id: end.id, title, date, gifts: live.gifts }); saveBackup();
       download(`${date} - ${safeName(title)}.md`, streamNote({ title, date, gifts: live.gifts }));
     }
-    live = { ...live, gifts: [] }; saveLive(); renderAll();
+    live = { ...live, gifts: [] }; saveLive({ force: true }); renderAll();
     toast('📱 End Live from phone remote — archived + board reset.');
   }
 }

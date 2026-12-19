@@ -22,6 +22,13 @@ async function fetchState() {
 async function pushState(patch) {
   await fetchState().catch(() => {}); // merge on freshest state (Streamer.bot-safe)
   const next = { ...state, ...patch };
+  if (Array.isArray(patch.gifts) && patch.gifts.length) {
+    // Union by entry id so Streamer.bot entries are never wiped by the phone.
+    const byId = new Map();
+    for (const g of state.gifts || []) if (g?.id) byId.set(g.id, g);
+    for (const g of patch.gifts) if (g?.id) byId.set(g.id, g);
+    next.gifts = [...byId.values()];
+  }
   const res = await fetch('/api/live?room=' + encodeURIComponent(room), {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(next),
   });
@@ -66,7 +73,7 @@ document.addEventListener('click', async (e) => {
   if (d.add) {
     const donor = $('#r-donor').value.trim();
     const cents = Math.round(parseFloat($('#r-amount').value || '0') * 100);
-    if (!donor || !(cents > 0)) { toast('Add a donor handle and $ amount first.'); return; }
+    if (!donor || (!(cents > 0) && !['YouTube Gift', 'YouTube Membership'].includes(d.add))) { toast('Add a donor handle and $ amount first ($0 OK for Gift/Membership).'); return; }
     const gift = { id: uid(), donor, platform: d.add, cents, count: Math.max(1, parseInt($('#r-count').value || '1', 10) || 1), note: '', createdAt: new Date().toISOString() };
     await fetchState().catch(() => {});
     await pushState({ gifts: [...(state.gifts || []), gift] });
