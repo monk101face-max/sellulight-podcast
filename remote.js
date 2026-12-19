@@ -11,7 +11,7 @@ function roomCode() {
   return localStorage.getItem('sellulight.roomCode') || '';
 }
 const room = roomCode();
-let state = { gifts: [], goalCents: 50000, nowPlaying: null, promo: { enabled: false, items: [] }, visibility: {}, songs: [] };
+let state = { gifts: [], goalCents: 50000, goalCount: 50, nowPlaying: null, promo: { enabled: false, items: [] }, visibility: {}, songs: [] };
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3000); }
 async function fetchState() {
   const res = await fetch('/api/live?room=' + encodeURIComponent(room), { cache: 'no-store' });
@@ -47,10 +47,10 @@ function render() {
     `<button class="song-btn ${np?.songId === s.id ? 'on' : ''}" data-song="${esc(s.id)}">${s.active ? '●' : '○'} ${esc(s.title)}<small>${esc(s.artist || '')}</small></button>`).join('')
     : '<p class="hint">No songs synced yet — add them in the control panel Music tab.</p>';
   $('#r-promo-toggle').textContent = 'Auto-promo: ' + (state.promo?.enabled ? 'ON' : 'OFF');
-  const raised = (state.gifts || []).filter((g) => g.platform === 'YouTube Super Chat').reduce((s, g) => s + g.cents, 0);
-  const goal = state.goalCents || 50000;
-  $('#remote-progress').textContent = `🎙️ Gold Mic: ${money(raised)} / ${money(goal)} (${Math.min(100, Math.round(raised / goal * 100))}%)`;
-  if (document.activeElement !== $('#r-goal')) $('#r-goal').value = Math.round(goal / 100);
+  const raised = (state.gifts || []).filter((g) => (g.cents || 0) > 0).length;
+  const goal = state.goalCount || 50;
+  $('#remote-progress').textContent = `🎙️ Gold Mic: ${raised} / ${goal} SUPER CHATS (${Math.min(100, Math.round(raised / goal * 100))}%)`;
+  if (document.activeElement !== $('#r-goal')) $('#r-goal').value = goal;
   $('#remote-vis').innerHTML = VIS.map(([key, label]) =>
     `<button class="rbtn ${state.visibility?.[key] !== false ? 'gold' : ''}" data-vis="${key}">${label}: ${state.visibility?.[key] !== false ? 'ON' : 'OFF'}</button>`).join('');
 }
@@ -86,8 +86,8 @@ $('#r-promo-toggle').onclick = () => pushState({ promo: { ...(state.promo || {})
 $('#r-test-alert').onclick = () => pushState({ alert: { id: uid(), donor: '@LightFamily', platform: 'YouTube Super Chat', cents: 31300, count: 1, note: 'Test alert — the light is the standard!', at: new Date().toISOString() } }).then(() => toast('✨ Test alert sent'));
 $('#r-clear-alert').onclick = () => pushState({ alert: { id: uid(), cleared: true, at: new Date().toISOString() } }).then(() => toast('Alert cleared'));
 $('#r-goal-set').onclick = () => {
-  const goalCents = Math.max(100, Math.round(parseFloat($('#r-goal').value || '500') * 100));
-  pushState({ goalCents }).then(() => toast(`🎙️ Goal set: ${money(goalCents)}`));
+  const goalCount = Math.max(1, Math.round(parseFloat($('#r-goal').value || '50')));
+  pushState({ goalCount }).then(() => toast(`🎙️ Super Chat Count Goal: ${goalCount}`));
 };
 $('#r-end-live').onclick = async () => {
   await fetchState().catch(() => {});

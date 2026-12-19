@@ -42,7 +42,7 @@ function ranked(gifts) {
 }
 
 /* ---------- state ---------- */
-function loadLive() { try { const l = JSON.parse(localStorage.getItem(LIVE_KEY)) || {}; return { gifts: l.gifts || [], goalCents: l.goalCents || 50000, nowPlaying: l.nowPlaying || null, promo: l.promo || defaultPromo(), visibility: { ...defaultVisibility(), ...(l.visibility || {}) }, alert: l.alert || null, musicCommand: l.musicCommand || null, endLive: l.endLive || null }; } catch { return { gifts: [], goalCents: 50000, nowPlaying: null, promo: defaultPromo(), visibility: defaultVisibility() }; } }
+function loadLive() { try { const l = JSON.parse(localStorage.getItem(LIVE_KEY)) || {}; return { gifts: l.gifts || [], goalCents: l.goalCents || 50000, goalCount: l.goalCount || 50, nowPlaying: l.nowPlaying || null, promo: l.promo || defaultPromo(), visibility: { ...defaultVisibility(), ...(l.visibility || {}) }, alert: l.alert || null, musicCommand: l.musicCommand || null, endLive: l.endLive || null }; } catch { return { gifts: [], goalCents: 50000, goalCount: 50, nowPlaying: null, promo: defaultPromo(), visibility: defaultVisibility() }; } }
 function saveLive(opts = {}) { localStorage.setItem(LIVE_KEY, JSON.stringify(live)); pushLive(opts); }
 function mergeGifts(remoteGifts, localGifts) {
   const byId = new Map();
@@ -318,7 +318,7 @@ function pushLive(opts = {}) {
       }
       const res = await fetch('/api/live?room=' + encodeURIComponent(roomCode()), {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ gifts: live.gifts, goalCents: live.goalCents, nowPlaying: live.nowPlaying,
+        body: JSON.stringify({ gifts: live.gifts, goalCents: live.goalCents, goalCount: live.goalCount || 50, nowPlaying: live.nowPlaying,
           promo: live.promo || defaultPromo(), visibility: live.visibility || defaultVisibility(),
           songs: (music?.songs || []).map((s) => ({ id: s.id, title: s.title, artist: s.artist, coverUrl: s.coverUrl?.startsWith('data:') && s.coverUrl.length > 200000 ? '' : s.coverUrl, link: s.link, active: s.active })),
           alert: live.alert || undefined, musicCommand: live.musicCommand || undefined, endLive: live.endLive || undefined }),
@@ -334,7 +334,7 @@ async function pullLive() {
     if (!res.ok) return false;
     const data = await res.json();
     if (!Array.isArray(data.gifts)) return false;
-    live = { ...live, gifts: $('#quick-add') ? mergeGifts(data.gifts, live.gifts) : data.gifts, goalCents: data.goalCents || live.goalCents || 50000,
+    live = { ...live, gifts: $('#quick-add') ? mergeGifts(data.gifts, live.gifts) : data.gifts, goalCents: data.goalCents || live.goalCents || 50000, goalCount: data.goalCount || live.goalCount || 50,
       nowPlaying: data.nowPlaying !== undefined ? data.nowPlaying : live.nowPlaying,
       promo: data.promo || live.promo || defaultPromo(),
       visibility: { ...defaultVisibility(), ...(data.visibility || live.visibility || {}) },
@@ -364,6 +364,8 @@ function topGifter(gifts) {
   return [...map.values()].sort((a, b) => b.count - a.count || b.cents - a.cents)[0] || null;
 }
 function superChatTotal(gifts) { return total(gifts.filter((g) => g.platform === 'YouTube Super Chat')); }
+// Gold Mic fills by COUNT of paid donations (amount > 0). $0 Gift/Membership never counts.
+function paidDonationCount(gifts) { return gifts.filter((g) => (g.cents || 0) > 0).length; }
 function donorHudHTML() {
   const s = topSupporter(live.gifts); const g = topGifter(live.gifts);
   return `<div class="hud-header"><span>SELL U LIGHT PODCAST</span><span class="hud-313">313</span></div>
@@ -382,7 +384,7 @@ function nowPlayingHTML() {
     <div class="np-eq"><i></i><i></i><i></i><i></i></div></div>`;
 }
 function micHTML() {
-  const goal = live.goalCents || 50000; const raised = superChatTotal(live.gifts);
+  const goal = live.goalCount || 50; const raised = paidDonationCount(live.gifts);
   const pct = Math.min(100, goal ? Math.round((raised / goal) * 100) : 0);
   const bars = Array.from({ length: 10 }, (_, i) => `<rect class="mic-bar ${pct >= (i + 1) * 10 ? 'lit' : ''}" x="58" y="${150 - i * 11}" width="64" height="7" rx="3.5" style="opacity:${pct >= (i + 1) * 10 ? 0.55 + i * 0.05 : 0.14}"/>`).join('');
   return `<div class="mic-wrap ${pct >= 100 ? 'radiant' : ''}" style="--glow:${pct / 100}">
@@ -397,7 +399,7 @@ function micHTML() {
       <line x1="52" y1="232" x2="128" y2="232" stroke="url(#goldg)" stroke-width="7" stroke-linecap="round"/>
       <circle cx="90" cy="93" r="${26 + pct * 0.35}" fill="#d4af37" opacity="${pct / 100 * 0.22}"/>
     </svg>
-    <div class="mic-readout"><label>SUPER CHAT GOAL</label><b>${pct}%</b><span>${money(raised)} / ${money(goal)}</span></div></div>`;
+    <div class="mic-readout"><label>SUPER CHAT COUNT GOAL</label><b>${pct}%</b><span>${raised} / ${goal} SUPER CHATS</span></div></div>`;
 }
 function renderHud() {
   const vis = { ...defaultVisibility(), ...(live.visibility || {}) };
@@ -423,14 +425,14 @@ function renderObsLinks() {
     `<button class="ghost" id="copy-hud">Copy HUD link for OBS</button>`;
   const rc = $('#room-code'); if (rc) rc.value = code;
   const nav = $('#nav-hud'); if (nav) nav.href = '/hud?room=' + code;
-  const goal = $('#goal-amount'); if (goal && document.activeElement !== goal) goal.value = Math.round((live.goalCents || 50000) / 100);
+  const goal = $('#goal-amount'); if (goal && document.activeElement !== goal) goal.value = live.goalCount || 50;
   const copy = $('#copy-hud');
   if (copy) copy.onclick = async () => { try { await navigator.clipboard.writeText(`${base}/hud?room=${code}`); toast('HUD link copied for OBS 📋'); } catch { toast(`${base}/hud?room=${code}`); } };
 }
 const goalInput = $('#goal-amount');
 if (goalInput) goalInput.addEventListener('change', () => {
-  live.goalCents = Math.max(100, Math.round(parseFloat(goalInput.value || '500') * 100));
-  saveLive(); renderHud(); toast(`Super Chat goal set: ${money(live.goalCents)} 🎙️`);
+  live.goalCount = Math.max(1, Math.round(parseFloat(goalInput.value || '50')));
+  saveLive(); renderHud(); toast(`Super Chat Count Goal set: ${live.goalCount} 🎙️`);
 });
 
 /* ---------- Music / Suno catalog ---------- */

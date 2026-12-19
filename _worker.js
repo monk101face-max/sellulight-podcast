@@ -55,6 +55,7 @@ function cleanState(body) {
   return {
     gifts,
     goalCents: Math.max(100, Math.min(100000000, Math.round(Number(body.goalCents) || 50000))),
+    goalCount: Math.max(1, Math.min(100000, Math.round(Number(body.goalCount) || 50))),
     nowPlaying,
     ...(promoItems !== undefined || body.promo ? { promo: {
       enabled: !!body.promo?.enabled,
@@ -85,7 +86,7 @@ export async function handleLive(request, env) {
   const key = await roomKey(room);
   if (request.method === 'GET') {
     const raw = await env.LIVE_KV.get(key);
-    return json(raw ? JSON.parse(raw) : { gifts: [], goalCents: 50000, nowPlaying: null, updatedAt: null });
+    return json(raw ? JSON.parse(raw) : { gifts: [], goalCents: 50000, goalCount: 50, nowPlaying: null, updatedAt: null });
   }
   if (request.method === 'POST') {
     let body;
@@ -104,6 +105,7 @@ export async function handleLive(request, env) {
         }
         if (body.nowPlaying === undefined && prev.nowPlaying) state.nowPlaying = prev.nowPlaying;
         if (body.goalCents === undefined && prev.goalCents) state.goalCents = prev.goalCents;
+        if (body.goalCount === undefined && prev.goalCount) state.goalCount = prev.goalCount;
       }
     } catch {}
     await env.LIVE_KV.put(key, JSON.stringify(state));
