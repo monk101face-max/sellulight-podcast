@@ -14,6 +14,9 @@ const DEFAULT_PROMO = [
 ];
 const defaultVisibility = () => ({ donor: true, mic: true, nowPlaying: true, promo: true, alerts: true });
 const defaultPromo = () => ({ enabled: false, index: 0, triggeredAt: '', intervalSec: 12, items: DEFAULT_PROMO });
+const defaultTopic = () => ({ headline: '', subtitle: '', visible: false, queue: [] });
+const defaultVote = () => ({ prompt: 'TRUTH OR CAP?', aLabel: 'LIGHT', bLabel: 'CAP', aKeyword: '!light', bKeyword: '!cap', aCount: 0, bCount: 0, running: true, visible: true });
+const defaultSpotlight = () => ({ auto: true, durationSec: 20, pinned: null, clearedAt: '' });
 const $ = (s) => document.querySelector(s);
 const money = (cents) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format((cents || 0) / 100);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -42,7 +45,7 @@ function ranked(gifts) {
 }
 
 /* ---------- state ---------- */
-function loadLive() { try { const l = JSON.parse(localStorage.getItem(LIVE_KEY)) || {}; return { gifts: l.gifts || [], goalCents: l.goalCents || 50000, goalCount: l.goalCount || 50, nowPlaying: l.nowPlaying || null, promo: l.promo || defaultPromo(), visibility: { ...defaultVisibility(), ...(l.visibility || {}) }, alert: l.alert || null, musicCommand: l.musicCommand || null, endLive: l.endLive || null }; } catch { return { gifts: [], goalCents: 50000, goalCount: 50, nowPlaying: null, promo: defaultPromo(), visibility: defaultVisibility() }; } }
+function loadLive() { try { const l = JSON.parse(localStorage.getItem(LIVE_KEY)) || {}; return { gifts: l.gifts || [], goalCents: l.goalCents || 50000, goalCount: l.goalCount || 50, nowPlaying: l.nowPlaying || null, promo: l.promo || defaultPromo(), visibility: { ...defaultVisibility(), ...(l.visibility || {}) }, alert: l.alert || null, musicCommand: l.musicCommand || null, endLive: l.endLive || null, topic: l.topic || defaultTopic(), vote: l.vote || defaultVote(), spotlight: l.spotlight || defaultSpotlight(), clips: l.clips || [], streamTimer: l.streamTimer || { startedAt: '' } }; } catch { return { gifts: [], goalCents: 50000, goalCount: 50, nowPlaying: null, promo: defaultPromo(), visibility: defaultVisibility(), topic: defaultTopic(), vote: defaultVote(), spotlight: defaultSpotlight(), clips: [], streamTimer: { startedAt: '' } }; } }
 function saveLive(opts = {}) { localStorage.setItem(LIVE_KEY, JSON.stringify(live)); pushLive(opts); }
 function mergeGifts(remoteGifts, localGifts) {
   const byId = new Map();
@@ -163,7 +166,7 @@ function boardHTML(gifts, limit = 10) {
 function recentHTML(gifts, editable) {
   return [...gifts].reverse().slice(0, 12).map((g) =>
     `<li><b>${esc(g.donor)}</b><span class="amt">${money(g.cents)}</span><small>${esc(g.platform)}${g.note ? ' · ' + esc(g.note) : ''}</small><span class="sp"></span>` +
-    (editable ? `<button class="mini" data-edit="${g.id}">Edit</button><button class="mini" data-del="${g.id}">Delete</button>` : '') + `</li>`).join('');
+    (editable ? `<button class="mini" data-pin="${g.id}">📌 Pin</button><button class="mini" data-edit="${g.id}">Edit</button><button class="mini" data-del="${g.id}">Delete</button>` : '') + `</li>`).join('');
 }
 function renderLive() {
   const board = $('#leaderboard'); if (!board) return;
@@ -321,7 +324,8 @@ function pushLive(opts = {}) {
         body: JSON.stringify({ gifts: live.gifts, goalCents: live.goalCents, goalCount: live.goalCount || 50, nowPlaying: live.nowPlaying,
           promo: live.promo || defaultPromo(), visibility: live.visibility || defaultVisibility(),
           songs: (music?.songs || []).map((s) => ({ id: s.id, title: s.title, artist: s.artist, coverUrl: s.coverUrl?.startsWith('data:') && s.coverUrl.length > 200000 ? '' : s.coverUrl, link: s.link, active: s.active })),
-          alert: live.alert || undefined, musicCommand: live.musicCommand || undefined, endLive: live.endLive || undefined }),
+          alert: live.alert || undefined, musicCommand: live.musicCommand || undefined, endLive: live.endLive || undefined,
+          topic: live.topic || defaultTopic(), vote: live.vote || defaultVote(), spotlight: live.spotlight || defaultSpotlight(), clips: live.clips || [], streamTimer: live.streamTimer || { startedAt: '' } }),
       });
       const el = $('#sync-status');
       if (el) el.textContent = res.ok ? 'Sync: live — OBS HUD updates from this panel (no PIN needed).' : 'Sync: local only right now (same-browser overlay still works).';
@@ -340,7 +344,13 @@ async function pullLive() {
       visibility: { ...defaultVisibility(), ...(data.visibility || live.visibility || {}) },
       alert: data.alert || live.alert || null,
       musicCommand: data.musicCommand || live.musicCommand || null,
-      endLive: data.endLive || live.endLive || null, _updatedAt: data.updatedAt || null };
+      endLive: data.endLive || live.endLive || null,
+      topic: data.topic || live.topic || defaultTopic(),
+      vote: data.vote || live.vote || defaultVote(),
+      spotlight: data.spotlight || live.spotlight || defaultSpotlight(),
+      clips: Array.isArray(data.clips) ? data.clips : (live.clips || []),
+      streamTimer: data.streamTimer || live.streamTimer || { startedAt: '' },
+      _updatedAt: data.updatedAt || null };
     localStorage.setItem(LIVE_KEY, JSON.stringify(live));
     return true;
   } catch { return false; }
@@ -409,6 +419,10 @@ function renderHud() {
   document.querySelectorAll('[data-hud="now-playing"]').forEach((el) => { el.innerHTML = nowPlayingHTML(); });
   document.querySelectorAll('[data-hud="mic"]').forEach((el) => { el.innerHTML = micHTML(); });
   document.querySelectorAll('[data-hud="promo"]').forEach((el) => { el.innerHTML = promoHTML(); });
+  document.querySelectorAll('[data-hud="topic"]').forEach((el) => { el.innerHTML = topicHTML(); });
+  document.querySelectorAll('[data-hud="vote"]').forEach((el) => { el.innerHTML = voteHTML(); });
+  document.querySelectorAll('[data-hud="spotlight"]').forEach((el) => { el.innerHTML = spotlightHTML(); });
+  renderShowControls();
   detectAlerts();
   const stage = $('.hud-stage');
   if (stage) {
@@ -420,7 +434,7 @@ addEventListener('resize', renderHud);
 function renderObsLinks() {
   const wrap = $('#obs-links'); if (!wrap) return;
   const code = roomCode(); const base = location.origin;
-  const links = [['Unified HUD 1920×1080', '/hud'], ['Donor HUD', '/donor'], ['Now Playing', '/now-playing'], ['Gold Mic Meter', '/mic'], ['Alerts', '/alerts'], ['Promo Rotator', '/promo'], ['Phone Remote 📱', '/remote'], ['Full leaderboard', '/overlay']];
+  const links = [['Unified HUD 1920×1080', '/hud'], ['Donor HUD', '/donor'], ['Now Playing', '/now-playing'], ['Gold Mic Meter', '/mic'], ['Alerts', '/alerts'], ['Promo Rotator', '/promo'], ['Topic Banner', '/topic'], ['Vote Bar', '/vote'], ['Spotlight', '/spotlight'], ['Phone Remote 📱', '/remote'], ['Full leaderboard', '/overlay']];
   wrap.innerHTML = links.map(([label, path]) => `<a class="ghost" target="_blank" rel="noopener" href="${path}?room=${code}">${label} ↗</a>`).join('') +
     `<button class="ghost" id="copy-hud">Copy HUD link for OBS</button>`;
   const rc = $('#room-code'); if (rc) rc.value = code;
@@ -640,5 +654,137 @@ $('#copy-chat-css')?.addEventListener('click', async () => {
 if ('serviceWorker' in navigator && ($('#quick-add') || document.body.dataset.widget === 'remote')) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
+
+/* ---------- Live-show release: topic / vote / spotlight / clips ---------- */
+function topicHTML() {
+  const topic = live.topic || defaultTopic();
+  if (!topic.visible || !topic.headline) return '<div class="topic-card topic-hidden"></div>';
+  return `<div class="topic-card"><span class="topic-badge">LIVE TOPIC</span><div class="topic-text">
+    <b>${esc(topic.headline)}</b>${topic.subtitle ? `<small>${esc(topic.subtitle)}</small>` : ''}</div><span class="topic-313">313</span></div>`;
+}
+function voteHTML() {
+  const v = { ...defaultVote(), ...(live.vote || {}) };
+  if (!v.visible) return '<div class="vote-card vote-hidden"></div>';
+  const totalVotes = v.aCount + v.bCount;
+  const aPct = totalVotes ? Math.round(v.aCount / totalVotes * 100) : 50;
+  return `<div class="vote-card"><label>${esc(v.prompt)}${v.running ? '' : ' · PAUSED'}</label>
+    <div class="vote-bar"><div class="vote-a" style="width:${aPct}%"></div><div class="vote-b" style="width:${100 - aPct}%"></div></div>
+    <div class="vote-sides"><span><b>${esc(v.aLabel)}</b> ${esc(v.aKeyword)} · ${v.aCount} · ${aPct}%</span>
+    <span>${100 - aPct}% · ${v.bCount} · ${esc(v.bKeyword)} <b>${esc(v.bLabel)}</b></span></div></div>`;
+}
+function spotlightGift() {
+  const sp = { ...defaultSpotlight(), ...(live.spotlight || {}) };
+  if (sp.pinned) return { gift: sp.pinned, manual: true };
+  if (!sp.auto) return null;
+  const paid = live.gifts.filter((g) => g.platform === 'YouTube Super Chat' && g.cents > 0);
+  const latest = paid[paid.length - 1];
+  if (!latest) return null;
+  const at = Date.parse(latest.createdAt || '');
+  if (sp.clearedAt && at && at <= Date.parse(sp.clearedAt)) return null;
+  if (at && Date.now() - at > (sp.durationSec || 20) * 1000) return null;
+  return { gift: latest, manual: false };
+}
+function spotlightHTML() {
+  const found = spotlightGift();
+  if (!found) return '<div class="spot-card spot-hidden"></div>';
+  const g = found.gift;
+  return `<div class="spot-card"><div class="spot-head"><label>📌 SUPER CHAT SPOTLIGHT</label><span class="spot-amt">${money(g.cents)}</span></div>
+    <b>${esc(g.donor)}</b><small class="spot-platform">${esc(g.platform)}</small>
+    ${g.note ? `<p>${esc(g.note)}</p>` : ''}</div>`;
+}
+function fmtElapsed(sec) {
+  const s = Math.max(0, Math.round(sec || 0));
+  return [s / 3600, (s % 3600) / 60, s % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':');
+}
+function streamElapsedSec() {
+  const started = Date.parse(live.streamTimer?.startedAt || '');
+  return started ? Math.max(0, Math.round((Date.now() - started) / 1000)) : 0;
+}
+function renderShowControls() {
+  if (!$('#quick-add')) return;
+  const topic = live.topic || defaultTopic(); const v = { ...defaultVote(), ...(live.vote || {}) };
+  const set = (sel, val) => { const el = $(sel); if (el && document.activeElement !== el) el.value = val ?? ''; };
+  set('#topic-headline', topic.headline); set('#topic-subtitle', topic.subtitle);
+  set('#vote-prompt', v.prompt); set('#vote-a-label', v.aLabel); set('#vote-b-label', v.bLabel);
+  set('#vote-a-keyword', v.aKeyword); set('#vote-b-keyword', v.bKeyword);
+  const tq = $('#topic-queue');
+  if (tq) tq.innerHTML = (topic.queue || []).map((q) =>
+    `<button class="mini" data-topic-live="${q.id}">▶ ${esc(q.headline)}</button><button class="mini" data-topic-del="${q.id}">✕</button>`).join(' ') || '<small>No queued topics yet.</small>';
+  const vs = $('#vote-status'); if (vs) vs.textContent = `${v.aLabel} ${v.aCount} — ${v.bCount} ${v.bLabel} · ${v.running ? 'running' : 'paused'} · ${v.visible ? 'visible' : 'hidden'}`;
+  const ss = $('#spotlight-status');
+  if (ss) { const f = spotlightGift(); ss.textContent = f ? `Spotlight: ${f.gift.donor} (${f.manual ? 'pinned' : 'auto'})` : 'Spotlight: none'; }
+  const sa = $('#spotlight-auto'); if (sa) sa.textContent = 'Auto-spotlight: ' + ((live.spotlight?.auto !== false) ? 'ON' : 'OFF');
+  const tt = $('#topic-toggle'); if (tt) tt.textContent = topic.visible ? 'Hide topic' : 'Show topic';
+  const cl = $('#clip-list');
+  if (cl) cl.innerHTML = (live.clips || []).slice(-8).reverse().map((c) =>
+    `<li><b>${fmtElapsed(c.elapsedSec)}</b> ${esc(c.tag)} <small>${esc(c.note || '')}</small></li>`).join('') || '<li class="empty">No clips marked yet.</li>';
+  const timer = $('#stream-timer');
+  if (timer) timer.textContent = live.streamTimer?.startedAt ? `⏱️ ${fmtElapsed(streamElapsedSec())}` : '⏱️ timer not started';
+}
+function saveShow() { saveLive(); renderHud(); }
+document.addEventListener('click', (e) => {
+  const d = e.target.dataset || {};
+  if (d.pin) {
+    const g = live.gifts.find((x) => x.id === d.pin); if (!g) return;
+    live.spotlight = { ...defaultSpotlight(), ...(live.spotlight || {}), pinned: { id: g.id, donor: g.donor, platform: g.platform, cents: g.cents, note: g.note || '' } };
+    saveShow(); toast(`📌 Spotlight pinned: ${g.donor}`);
+  }
+  if (d.topicLive) {
+    const q = (live.topic?.queue || []).find((x) => x.id === d.topicLive); if (!q) return;
+    live.topic = { ...live.topic, headline: q.headline, subtitle: q.subtitle, visible: true }; saveShow();
+  }
+  if (d.topicDel) { live.topic = { ...live.topic, queue: (live.topic.queue || []).filter((x) => x.id !== d.topicDel) }; saveShow(); }
+  if (d.clipTag !== undefined && $('#quick-add')) markClip(d.clipTag);
+});
+function markClip(tag) {
+  const note = $('#clip-note')?.value.trim() || '';
+  live.clips = [...(live.clips || []), { id: uid(), at: new Date().toISOString(), elapsedSec: streamElapsedSec(), tag, note }];
+  if ($('#clip-note')) $('#clip-note').value = '';
+  saveShow(); toast(`🎬 Clip marked ${fmtElapsed(streamElapsedSec())} · ${tag}`);
+}
+$('#topic-apply')?.addEventListener('click', () => {
+  live.topic = { ...(live.topic || defaultTopic()), headline: $('#topic-headline').value.trim(), subtitle: $('#topic-subtitle').value.trim(), visible: true };
+  saveShow(); toast('📰 Topic live.');
+});
+$('#topic-toggle')?.addEventListener('click', () => {
+  live.topic = { ...(live.topic || defaultTopic()), headline: $('#topic-headline').value.trim(), subtitle: $('#topic-subtitle').value.trim(), visible: !live.topic?.visible };
+  saveShow();
+});
+$('#topic-queue-add')?.addEventListener('click', () => {
+  const headline = $('#topic-headline').value.trim(); if (!headline) { toast('Type a headline first.'); return; }
+  live.topic = { ...(live.topic || defaultTopic()), queue: [...(live.topic?.queue || []), { id: uid(), headline, subtitle: $('#topic-subtitle').value.trim() }] };
+  saveShow(); toast('Topic queued.');
+});
+function readVoteForm() {
+  live.vote = { ...defaultVote(), ...(live.vote || {}),
+    prompt: $('#vote-prompt').value.trim() || 'TRUTH OR CAP?',
+    aLabel: $('#vote-a-label').value.trim() || 'LIGHT', bLabel: $('#vote-b-label').value.trim() || 'CAP',
+    aKeyword: $('#vote-a-keyword').value.trim() || '!light', bKeyword: $('#vote-b-keyword').value.trim() || '!cap' };
+}
+$('#vote-apply')?.addEventListener('click', () => { readVoteForm(); live.vote.visible = true; saveShow(); toast('🗳️ Vote bar updated.'); });
+$('#vote-start')?.addEventListener('click', () => { readVoteForm(); live.vote.running = !live.vote.running; live.vote.visible = true; saveShow(); });
+$('#vote-reset')?.addEventListener('click', () => { live.vote = { ...defaultVote(), ...(live.vote || {}), aCount: 0, bCount: 0 }; saveShow(); toast('Vote counts reset.'); });
+$('#vote-toggle')?.addEventListener('click', () => { live.vote = { ...defaultVote(), ...(live.vote || {}), visible: live.vote?.visible === false }; saveShow(); });
+$('#vote-test-a')?.addEventListener('click', () => { live.vote = { ...defaultVote(), ...(live.vote || {}), aCount: (live.vote?.aCount || 0) + 1 }; saveShow(); });
+$('#vote-test-b')?.addEventListener('click', () => { live.vote = { ...defaultVote(), ...(live.vote || {}), bCount: (live.vote?.bCount || 0) + 1 }; saveShow(); });
+$('#spotlight-clear')?.addEventListener('click', () => {
+  live.spotlight = { ...defaultSpotlight(), ...(live.spotlight || {}), pinned: null, clearedAt: new Date().toISOString() };
+  saveShow(); toast('Spotlight cleared.');
+});
+$('#spotlight-auto')?.addEventListener('click', () => {
+  live.spotlight = { ...defaultSpotlight(), ...(live.spotlight || {}), auto: live.spotlight?.auto === false };
+  saveShow();
+});
+$('#spotlight-duration')?.addEventListener('change', (e) => {
+  live.spotlight = { ...defaultSpotlight(), ...(live.spotlight || {}), durationSec: Math.max(5, parseInt(e.target.value || '20', 10) || 20) };
+  saveShow();
+});
+$('#mark-clip')?.addEventListener('click', () => markClip($('#clip-tag')?.value || 'Heater'));
+$('#timer-start')?.addEventListener('click', () => { live.streamTimer = { startedAt: new Date().toISOString() }; saveShow(); toast('⏱️ Stream timer started.'); });
+$('#timer-reset')?.addEventListener('click', () => { live.streamTimer = { startedAt: '' }; saveShow(); });
+$('#clips-download')?.addEventListener('click', () => {
+  window.open('/api/clips.md?room=' + encodeURIComponent(roomCode()), '_blank');
+});
+setInterval(() => { if ($('#quick-add')) renderShowControls(); }, 1000);
 renderAll();
 initSync();

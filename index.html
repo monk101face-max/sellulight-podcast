@@ -102,6 +102,57 @@ body, #chat-box, .chat-box { background: transparent !important; font-family: In
 .badge, .member-badge { filter: sepia(1) saturate(3) hue-rotate(5deg); }</textarea>
       <button id="copy-chat-css" class="ghost">Copy chat CSS</button></details>
     </div>
+    <div class="card">
+      <h2>📰 Topic Banner / Lower Third</h2>
+      <label>Headline<input id="topic-headline" placeholder="Tonight's headline"></label>
+      <label>Subtitle / guest / receipt note<input id="topic-subtitle" placeholder="Optional subtitle"></label>
+      <div class="toolbar"><button id="topic-apply" class="gold">Put topic live</button>
+      <button id="topic-toggle" class="ghost">Show topic</button>
+      <button id="topic-queue-add" class="ghost">Save to queue</button></div>
+      <p class="hint">Topic queue — tap ▶ to put one live:</p><div id="topic-queue"></div>
+    </div>
+    <div class="card">
+      <h2>🗳️ Live Chat Vote Bar</h2>
+      <label>Prompt<input id="vote-prompt" value="TRUTH OR CAP?"></label>
+      <div class="toolbar">
+        <label>Side A<input id="vote-a-label" value="LIGHT"></label>
+        <label>Keyword A<input id="vote-a-keyword" value="!light"></label>
+        <label>Side B<input id="vote-b-label" value="CAP"></label>
+        <label>Keyword B<input id="vote-b-keyword" value="!cap"></label>
+      </div>
+      <div class="toolbar"><button id="vote-apply" class="gold">Apply + show</button>
+      <button id="vote-start" class="ghost">Start/Pause</button>
+      <button id="vote-reset" class="ghost">Reset counts</button>
+      <button id="vote-toggle" class="ghost">Show/Hide</button>
+      <button id="vote-test-a" class="ghost">+1 A</button>
+      <button id="vote-test-b" class="ghost">+1 B</button></div>
+      <p class="hint" id="vote-status"></p>
+    </div>
+    <div class="card">
+      <h2>📌 Pinned Super Chat Spotlight</h2>
+      <p class="hint" id="spotlight-status">Spotlight: none</p>
+      <label>Auto-spotlight duration (seconds)<input id="spotlight-duration" type="number" min="5" step="1" value="20"></label>
+      <div class="toolbar"><button id="spotlight-auto" class="ghost">Auto-spotlight: ON</button>
+      <button id="spotlight-clear" class="ghost">Clear Spotlight</button></div>
+      <p class="hint">Pin any donation from Recent gifts with its 📌 Pin button. Manual pins stay until cleared.</p>
+    </div>
+    <div class="card">
+      <h2>🎬 MARK CLIP</h2>
+      <p class="hint" id="stream-timer">⏱️ timer not started</p>
+      <div class="toolbar">
+        <button class="gold" data-clip-tag="Heater">🔥 Heater</button>
+        <button class="ghost" data-clip-tag="Debate">Debate</button>
+        <button class="ghost" data-clip-tag="Receipt">Receipt</button>
+        <button class="ghost" data-clip-tag="Intro">Intro</button>
+      </div>
+      <label>Tag<select id="clip-tag"><option>Heater</option><option>Debate</option><option>Receipt</option><option>Intro</option></select></label>
+      <label>Short note<input id="clip-note" placeholder="Optional note"></label>
+      <div class="toolbar"><button id="mark-clip" class="gold">🎬 MARK CLIP</button>
+      <button id="timer-start" class="ghost">Start Stream Timer</button>
+      <button id="timer-reset" class="ghost">Reset Timer</button>
+      <button id="clips-download" class="ghost">Download Obsidian .md</button></div>
+      <ul id="clip-list" class="recent"></ul>
+    </div>
   </section>
 
   <!-- BACKUP -->

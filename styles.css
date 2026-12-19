@@ -139,3 +139,27 @@ footer{text-align:center;color:var(--muted);padding:24px;font-size:13px}
 .song-btn.on{border-color:var(--gold);color:var(--gold2)}
 .remote-label{color:var(--muted);font-size:13px}
 .center{text-align:center}
+
+/* ---------- Live-show release: topic / vote / spotlight ---------- */
+.topic-card{display:flex;gap:18px;align-items:center;background:linear-gradient(90deg,rgba(11,13,18,.94),rgba(11,13,18,.82) 75%,transparent);border-left:8px solid #d4af37;border-radius:0 18px 18px 0;padding:18px 26px;animation:promoIn .6s ease;max-width:1100px}
+.topic-badge{background:linear-gradient(180deg,#f3d97b,#d4af37);color:#171205;font-weight:900;letter-spacing:.18em;font-size:15px;padding:8px 14px;border-radius:8px;white-space:nowrap}
+.topic-text{display:grid;gap:2px;min-width:0}
+.topic-text b{font-size:40px;color:#fff;line-height:1.08}
+.topic-text small{font-size:21px;color:#f3d97b}
+.topic-313{margin-left:auto;color:#d4af37;font-weight:900;font-size:24px;letter-spacing:.1em}
+.topic-hidden,.vote-hidden,.spot-hidden{opacity:0}
+.vote-card{display:grid;gap:10px;background:rgba(11,13,18,.9);border:1px solid rgba(212,175,55,.55);border-radius:18px;padding:18px 24px;max-width:900px;backdrop-filter:blur(6px)}
+.vote-card label{margin:0;text-align:center;color:#f3d97b;font-size:28px;font-weight:900;letter-spacing:.14em}
+.vote-bar{display:flex;height:34px;border-radius:10px;overflow:hidden;border:1px solid rgba(212,175,55,.6)}
+.vote-a{background:linear-gradient(90deg,#9a7b1e,#f3d97b);transition:width .7s ease}
+.vote-b{background:linear-gradient(90deg,#5b2333,#a63d50);transition:width .7s ease}
+.vote-sides{display:flex;justify-content:space-between;color:#fff;font-size:20px}
+.vote-sides b{color:#f3d97b}
+.spot-card{display:grid;gap:4px;background:linear-gradient(180deg,rgba(42,34,16,.96),rgba(11,13,18,.94));border:2px solid #d4af37;border-radius:20px;padding:20px 26px;max-width:640px;box-shadow:0 0 42px rgba(212,175,55,.45);animation:alertPop .55s cubic-bezier(.2,1.6,.4,1)}
+.spot-head{display:flex;justify-content:space-between;align-items:center}
+.spot-head label{margin:0;color:#d4af37;font-size:15px;font-weight:900;letter-spacing:.24em}
+.spot-amt{background:linear-gradient(180deg,#f3d97b,#d4af37);color:#171205;font-weight:900;font-size:24px;padding:4px 16px;border-radius:999px}
+.spot-card b{font-size:36px;color:#fff}
+.spot-platform{color:#f3d97b;font-weight:700}
+.spot-card p{margin:4px 0 0;font-size:23px;color:#f5efe0;line-height:1.35}
+.widget-topic{max-width:1150px}.widget-vote{max-width:950px}.widget-spotlight{max-width:690px}

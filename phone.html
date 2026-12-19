@@ -67,6 +67,62 @@
     <div class="remote-grid" id="remote-vis"></div>
   </section>
 
+  <section class="remote-card">
+    <h2>🎬 MARK CLIP</h2>
+    <div id="r-timer" class="remote-np">⏱️ timer not started</div>
+    <div class="remote-grid">
+      <button class="rbtn gold" data-clip="Heater">🔥 Heater</button>
+      <button class="rbtn" data-clip="Debate">Debate</button>
+      <button class="rbtn" data-clip="Receipt">Receipt</button>
+      <button class="rbtn" data-clip="Intro">Intro</button>
+    </div>
+    <input id="r-clip-note" placeholder="Optional clip note" autocomplete="off">
+    <button class="rbtn gold big" id="r-mark-clip">🎬 MARK CLIP</button>
+    <div class="remote-btnrow">
+      <button class="rbtn" id="r-timer-start">Start Timer</button>
+      <button class="rbtn" id="r-timer-reset">Reset Timer</button>
+      <button class="rbtn" id="r-clips-download">Obsidian .md</button>
+    </div>
+    <div id="r-clip-list" class="remote-np"></div>
+  </section>
+
+  <section class="remote-card">
+    <h2>📰 Topic Banner</h2>
+    <input id="r-topic-headline" placeholder="Headline" autocomplete="off">
+    <input id="r-topic-subtitle" placeholder="Subtitle / guest / receipt note" autocomplete="off">
+    <div class="remote-btnrow">
+      <button class="rbtn gold" id="r-topic-live">Put live</button>
+      <button class="rbtn" id="r-topic-toggle">Show/Hide</button>
+      <button class="rbtn" id="r-topic-queue-add">Queue it</button>
+    </div>
+    <div id="r-topic-queue" class="remote-songs"></div>
+  </section>
+
+  <section class="remote-card">
+    <h2>🗳️ Vote Bar</h2>
+    <input id="r-vote-prompt" placeholder="TRUTH OR CAP?" autocomplete="off">
+    <div class="remote-btnrow"><input id="r-vote-a" placeholder="LIGHT"><input id="r-vote-b" placeholder="CAP"></div>
+    <div id="r-vote-status" class="remote-np"></div>
+    <div class="remote-grid">
+      <button class="rbtn gold" id="r-vote-apply">Apply + show</button>
+      <button class="rbtn" id="r-vote-start">Start/Pause</button>
+      <button class="rbtn" id="r-vote-reset">Reset counts</button>
+      <button class="rbtn" id="r-vote-toggle">Show/Hide</button>
+      <button class="rbtn" id="r-vote-a1">+1 A</button>
+      <button class="rbtn" id="r-vote-b1">+1 B</button>
+    </div>
+  </section>
+
+  <section class="remote-card">
+    <h2>📌 Spotlight</h2>
+    <div id="r-spot-status" class="remote-np"></div>
+    <div id="r-spot-list" class="remote-songs"></div>
+    <div class="remote-btnrow">
+      <button class="rbtn" id="r-spot-auto">Auto-spotlight: ON</button>
+      <button class="rbtn" id="r-spot-clear">Clear Spotlight</button>
+    </div>
+  </section>
+
   <section class="remote-card danger">
     <h2>🏁 End the show</h2>
     <input id="r-end-title" placeholder="Stream title" autocomplete="off">

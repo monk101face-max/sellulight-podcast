@@ -44,3 +44,9 @@ Live and backup data are stored separately in the browser (`localStorage`); the 
 - Dark/gold Live Chat CSS snippet lives in the control panel HUD card (Streamlabs Chat Box & Social Stream Ninja).
 - Schema compatibility: `/api/live?room=...` still accepts the original `{gifts, goalCents, nowPlaying}` payload (Streamer.bot-safe); HUD v2 fields are additive and preserved when older clients omit them. Existing `/hud`, `/donor`, `/now-playing`, `/mic`, `/overlay` routes unchanged.
 - Obsidian Command Center: `obsidian/Sell U Light Podcast/` with dashboard `_Index`, show-prep/post-live templates, Sponsor CRM template, Music/ and Thank-You Posts/.
+
+## Live-show release: topic / vote / spotlight / clips
+- `/topic` — LIVE TOPIC lower third (headline, subtitle, queue), controlled from control panel + `/remote`, persisted in room KV. API: `GET|POST /api/topic?room=...` with `{headline, subtitle, visible, queue:[{id,headline,subtitle}]}`.
+- `/vote` — tug-of-war chat vote bar. API: `GET /api/vote?room=...`; `POST /api/vote?room=...` with `{"side":"a"|"b"|"light"|"cap","user":"optional","count":1}` for Streamer.bot keyword votes, or control fields `{prompt,aLabel,bLabel,aKeyword,bKeyword,running,visible,reset}`.
+- `/spotlight` — pinned/auto Super Chat spotlight card (auto default ON, 20s; manual pins stay).
+- MARK CLIP — tag chips + note + stream timer on control panel and `/remote`; `GET /api/clips?room=...` JSON, `GET /api/clips.md?room=...` Obsidian Markdown (YAML `type: clip-markers`), `POST /api/clips?room=...` with `{tag,note}` or `{streamTimer:{startedAt}}`.

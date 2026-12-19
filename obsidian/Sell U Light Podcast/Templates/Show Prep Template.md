@@ -5,7 +5,7 @@ show: Sell U Light Podcast
 date: "{{date}}"
 week: "{{week}}"
 stream_title: ""
-super_chat_goal: 500
+super_chat_count_goal: 50
 tags:
   - sell-u-light
   - show-prep
@@ -36,6 +36,6 @@ tags:
 
 ## Tech check (5 min)
 - [ ] OBS 1080p60, HUD `/hud` loaded, sync links NOT visible on stream
-- [ ] Phone Remote `/remote` connected, goal set: $
+- [ ] Phone Remote `/remote` connected, Super Chat Count Goal set (default 50 paid donations; $0 gifts/memberships do not count toward the Gold Mic)
 - [ ] Alerts `/alerts` + promo `/promo` in scene, test alert fired
 - [ ] Mic levels, Suno rotation ticked, Now Playing card test

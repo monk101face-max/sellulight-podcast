@@ -52,6 +52,40 @@ function cleanState(body) {
     at: cleanStr(c.at, 40), id: cleanStr(c.id, 60),
     title: cleanStr(c.title, 160), date: cleanStr(c.date, 20),
   } : undefined;
+  const topic = body.topic && typeof body.topic === 'object' ? {
+    headline: cleanStr(body.topic.headline, 180), subtitle: cleanStr(body.topic.subtitle, 180),
+    visible: !!body.topic.visible,
+    queue: Array.isArray(body.topic.queue) ? body.topic.queue.slice(0, 30).map((q) => ({
+      id: cleanStr(q.id, 40), headline: cleanStr(q.headline, 180), subtitle: cleanStr(q.subtitle, 180),
+    })).filter((q) => q.headline) : [],
+  } : undefined;
+  const vote = body.vote && typeof body.vote === 'object' ? {
+    prompt: cleanStr(body.vote.prompt, 120) || 'TRUTH OR CAP?',
+    aLabel: cleanStr(body.vote.aLabel, 40) || 'LIGHT', bLabel: cleanStr(body.vote.bLabel, 40) || 'CAP',
+    aKeyword: cleanStr(body.vote.aKeyword, 40) || '!light', bKeyword: cleanStr(body.vote.bKeyword, 40) || '!cap',
+    aCount: Math.max(0, Math.round(Number(body.vote.aCount) || 0)),
+    bCount: Math.max(0, Math.round(Number(body.vote.bCount) || 0)),
+    running: body.vote.running !== false, visible: body.vote.visible !== false,
+  } : undefined;
+  const spotlight = body.spotlight && typeof body.spotlight === 'object' ? {
+    auto: body.spotlight.auto !== false,
+    durationSec: Math.max(5, Math.min(300, Math.round(Number(body.spotlight.durationSec) || 20))),
+    pinned: body.spotlight.pinned ? {
+      id: cleanStr(body.spotlight.pinned.id, 40), donor: cleanStr(body.spotlight.pinned.donor, 80),
+      platform: cleanStr(body.spotlight.pinned.platform, 60),
+      cents: Math.max(0, Math.round(Number(body.spotlight.pinned.cents) || 0)),
+      note: cleanStr(body.spotlight.pinned.note, 500),
+    } : null,
+    clearedAt: cleanStr(body.spotlight.clearedAt, 40),
+  } : undefined;
+  const clips = Array.isArray(body.clips) ? body.clips.slice(0, 500).map((c) => ({
+    id: cleanStr(c.id, 40), at: cleanStr(c.at, 40),
+    elapsedSec: Math.max(0, Math.round(Number(c.elapsedSec) || 0)),
+    tag: cleanStr(c.tag, 40), note: cleanStr(c.note, 200),
+  })).filter((c) => c.at) : undefined;
+  const streamTimer = body.streamTimer && typeof body.streamTimer === 'object' ? {
+    startedAt: cleanStr(body.streamTimer.startedAt, 40),
+  } : undefined;
   return {
     gifts,
     goalCents: Math.max(100, Math.min(100000000, Math.round(Number(body.goalCents) || 50000))),
@@ -76,6 +110,11 @@ function cleanState(body) {
     } } : {}),
     ...(cmd(body.musicCommand) ? { musicCommand: cmd(body.musicCommand) } : {}),
     ...(cmd(body.endLive) ? { endLive: cmd(body.endLive) } : {}),
+    ...(topic ? { topic } : {}),
+    ...(vote ? { vote } : {}),
+    ...(spotlight ? { spotlight } : {}),
+    ...(clips !== undefined ? { clips } : {}),
+    ...(streamTimer ? { streamTimer } : {}),
     updatedAt: new Date().toISOString(),
   };
 }
@@ -100,7 +139,7 @@ export async function handleLive(request, env) {
       const raw = await env.LIVE_KV.get(key);
       if (raw) {
         const prev = JSON.parse(raw);
-        for (const f of ['promo', 'songs', 'visibility', 'alert', 'musicCommand', 'endLive']) {
+        for (const f of ['promo', 'songs', 'visibility', 'alert', 'musicCommand', 'endLive', 'topic', 'vote', 'spotlight', 'clips', 'streamTimer']) {
           if (body[f] === undefined && prev[f] !== undefined) state[f] = prev[f];
         }
         if (body.nowPlaying === undefined && prev.nowPlaying) state.nowPlaying = prev.nowPlaying;
@@ -113,10 +152,113 @@ export async function handleLive(request, env) {
   }
   return json({ error: 'method not allowed' }, 405);
 }
+const DEFAULT_VOTE = { prompt: 'TRUTH OR CAP?', aLabel: 'LIGHT', bLabel: 'CAP', aKeyword: '!light', bKeyword: '!cap', aCount: 0, bCount: 0, running: true, visible: true };
+const DEFAULT_TOPIC = { headline: '', subtitle: '', visible: false, queue: [] };
+async function loadRoom(request, env) {
+  if (!env.LIVE_KV) return { error: json({ error: 'sync not configured' }, 501) };
+  const room = new URL(request.url).searchParams.get('room') || '';
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(room)) return { error: json({ error: 'bad room' }, 400) };
+  const key = await roomKey(room);
+  const raw = await env.LIVE_KV.get(key);
+  const state = raw ? JSON.parse(raw) : { gifts: [], goalCents: 50000, goalCount: 50, nowPlaying: null };
+  return { room, key, state };
+}
+async function saveRoom(env, key, state) {
+  state.updatedAt = new Date().toISOString();
+  await env.LIVE_KV.put(key, JSON.stringify(state));
+}
+export async function handleTopic(request, env) {
+  const r = await loadRoom(request, env); if (r.error) return r.error;
+  if (request.method === 'GET') return json({ topic: r.state.topic || DEFAULT_TOPIC });
+  if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+  let body; try { body = await request.json(); } catch { return json({ error: 'bad json' }, 400); }
+  const cur = r.state.topic || DEFAULT_TOPIC;
+  r.state.topic = {
+    headline: body.headline !== undefined ? String(body.headline).slice(0, 180) : cur.headline,
+    subtitle: body.subtitle !== undefined ? String(body.subtitle).slice(0, 180) : cur.subtitle,
+    visible: body.visible !== undefined ? !!body.visible : cur.visible,
+    queue: Array.isArray(body.queue) ? body.queue.slice(0, 30).map((q) => ({
+      id: String(q.id || '').slice(0, 40), headline: String(q.headline || '').slice(0, 180), subtitle: String(q.subtitle || '').slice(0, 180),
+    })).filter((q) => q.headline) : cur.queue,
+  };
+  await saveRoom(env, r.key, r.state);
+  return json({ topic: r.state.topic });
+}
+export async function handleVote(request, env) {
+  const r = await loadRoom(request, env); if (r.error) return r.error;
+  const vote = { ...DEFAULT_VOTE, ...(r.state.vote || {}) };
+  if (request.method === 'GET') return json({ vote });
+  if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+  let body; try { body = await request.json(); } catch { return json({ error: 'bad json' }, 400); }
+  // Control fields (edit/start/pause/reset/show) and/or a chat vote.
+  for (const f of ['prompt', 'aLabel', 'bLabel', 'aKeyword', 'bKeyword']) {
+    if (body[f] !== undefined) vote[f] = String(body[f]).slice(0, 120);
+  }
+  if (body.running !== undefined) vote.running = !!body.running;
+  if (body.visible !== undefined) vote.visible = !!body.visible;
+  if (body.reset) { vote.aCount = 0; vote.bCount = 0; }
+  if (body.aCount !== undefined) vote.aCount = Math.max(0, Math.round(Number(body.aCount) || 0));
+  if (body.bCount !== undefined) vote.bCount = Math.max(0, Math.round(Number(body.bCount) || 0));
+  if (body.side !== undefined) {
+    if (!vote.running) return json({ vote, ignored: 'paused' });
+    const side = String(body.side).toLowerCase().replace(/^!/, '');
+    const count = Math.max(1, Math.min(1000, Math.round(Number(body.count) || 1)));
+    const aKeys = ['a', 'light', vote.aKeyword.toLowerCase().replace(/^!/, ''), vote.aLabel.toLowerCase()];
+    const bKeys = ['b', 'cap', vote.bKeyword.toLowerCase().replace(/^!/, ''), vote.bLabel.toLowerCase()];
+    if (aKeys.includes(side)) vote.aCount += count;
+    else if (bKeys.includes(side)) vote.bCount += count;
+    else return json({ error: 'bad side', vote }, 400);
+  }
+  r.state.vote = vote;
+  await saveRoom(env, r.key, r.state);
+  return json({ vote });
+}
+function fmtElapsed(sec) {
+  const s = Math.max(0, Math.round(sec || 0));
+  return [s / 3600, (s % 3600) / 60, s % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':');
+}
+function clipsMarkdown(room, clips) {
+  const date = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+  const rows = clips.map((c) => {
+    const ct = new Date(c.at).toLocaleString('en-US', { timeZone: 'America/Chicago', hour12: false });
+    return `| ${ct} CT | ${fmtElapsed(c.elapsedSec)} | ${String(c.tag || '').replace(/\|/g, '')} | ${String(c.note || '').replace(/\|/g, '')} |`;
+  }).join('\n');
+  return `---\ntitle: "Clip Markers — ${date}"\ntype: clip-markers\nshow: Sell U Light Podcast\ndate: ${date}\nroom: "${room}"\ntags:\n  - sell-u-light\n  - clips\n---\n\n# Clip Markers — ${date}\n\n[[Sell U Light Podcast]] · [[_Index - Sell U Light Podcast]]\n\n| Time (America/Chicago) | Elapsed | Tag | Note |\n|---|---|---|---|\n${rows || '| — | — | — | No clips marked yet |'}\n`;
+}
+export async function handleClips(request, env, asMarkdown = false) {
+  const r = await loadRoom(request, env); if (r.error) return r.error;
+  const clips = Array.isArray(r.state.clips) ? r.state.clips : [];
+  if (request.method === 'GET') {
+    if (asMarkdown) return new Response(clipsMarkdown(r.room, clips), {
+      headers: { 'content-type': 'text/markdown; charset=utf-8', 'cache-control': 'no-store',
+        'content-disposition': 'attachment; filename="Clip Markers.md"' } });
+    return json({ clips, streamTimer: r.state.streamTimer || { startedAt: '' } });
+  }
+  if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+  let body; try { body = await request.json(); } catch { return json({ error: 'bad json' }, 400); }
+  if (body.streamTimer !== undefined) r.state.streamTimer = { startedAt: String(body.streamTimer?.startedAt || '').slice(0, 40) };
+  if (body.clear) r.state.clips = [];
+  else if (body.tag !== undefined || body.note !== undefined || body.at) {
+    const started = Date.parse(r.state.streamTimer?.startedAt || '');
+    const at = body.at ? String(body.at).slice(0, 40) : new Date().toISOString();
+    const elapsedSec = body.elapsedSec !== undefined ? Math.max(0, Math.round(Number(body.elapsedSec) || 0))
+      : (started ? Math.max(0, Math.round((Date.parse(at) - started) / 1000)) : 0);
+    r.state.clips = [...clips, {
+      id: String(body.id || Date.now().toString(36)).slice(0, 40), at, elapsedSec,
+      tag: String(body.tag || '').slice(0, 40), note: String(body.note || '').slice(0, 200),
+    }].slice(-500);
+  }
+  await saveRoom(env, r.key, r.state);
+  return json({ clips: r.state.clips || [], streamTimer: r.state.streamTimer || { startedAt: '' } });
+}
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === '/api/live') return handleLive(request, env);
+    if (url.pathname === '/api/topic') return handleTopic(request, env);
+    if (url.pathname === '/api/vote') return handleVote(request, env);
+    if (url.pathname === '/api/clips') return handleClips(request, env, false);
+    if (url.pathname === '/api/clips.md') return handleClips(request, env, true);
     return env.ASSETS.fetch(request);
   },
 };

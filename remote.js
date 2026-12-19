@@ -53,6 +53,31 @@ function render() {
   if (document.activeElement !== $('#r-goal')) $('#r-goal').value = goal;
   $('#remote-vis').innerHTML = VIS.map(([key, label]) =>
     `<button class="rbtn ${state.visibility?.[key] !== false ? 'gold' : ''}" data-vis="${key}">${label}: ${state.visibility?.[key] !== false ? 'ON' : 'OFF'}</button>`).join('');
+  renderShow();
+}
+const fmtElapsed = (sec) => { const s = Math.max(0, Math.round(sec || 0));
+  return [s / 3600, (s % 3600) / 60, s % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':'); };
+const elapsedNow = () => { const st = Date.parse(state.streamTimer?.startedAt || '');
+  return st ? Math.max(0, Math.round((Date.now() - st) / 1000)) : 0; };
+function renderShow() {
+  const topic = state.topic || { headline: '', subtitle: '', visible: false, queue: [] };
+  const vote = { prompt: 'TRUTH OR CAP?', aLabel: 'LIGHT', bLabel: 'CAP', aCount: 0, bCount: 0, running: true, visible: true, ...(state.vote || {}) };
+  const set = (sel, val) => { const el = $(sel); if (el && document.activeElement !== el) el.value = val ?? ''; };
+  set('#r-topic-headline', topic.headline); set('#r-topic-subtitle', topic.subtitle);
+  set('#r-vote-prompt', vote.prompt); set('#r-vote-a', vote.aLabel); set('#r-vote-b', vote.bLabel);
+  $('#r-topic-queue').innerHTML = (topic.queue || []).map((q) =>
+    `<button class="song-btn" data-topic-live="${esc(q.id)}">▶ ${esc(q.headline)}<small>${esc(q.subtitle || '')}</small></button>`).join('')
+    || '<p class="hint">No queued topics.</p>';
+  $('#r-vote-status').textContent = `${vote.aLabel} ${vote.aCount} — ${vote.bCount} ${vote.bLabel} · ${vote.running ? 'running' : 'paused'} · ${vote.visible ? 'visible' : 'hidden'}`;
+  const sp = state.spotlight || {};
+  $('#r-spot-status').textContent = sp.pinned ? `Pinned: ${sp.pinned.donor}` : 'No manual pin (auto-spotlight ' + (sp.auto !== false ? 'ON' : 'OFF') + ')';
+  $('#r-spot-auto').textContent = 'Auto-spotlight: ' + (sp.auto !== false ? 'ON' : 'OFF');
+  $('#r-spot-list').innerHTML = [...(state.gifts || [])].reverse().slice(0, 6).map((g) =>
+    `<button class="song-btn" data-pin="${esc(g.id)}">📌 ${esc(g.donor)} · ${money(g.cents)}<small>${esc(g.platform)}${g.note ? ' · ' + esc(g.note) : ''}</small></button>`).join('')
+    || '<p class="hint">No donations to pin yet.</p>';
+  $('#r-timer').textContent = state.streamTimer?.startedAt ? `⏱️ ${fmtElapsed(elapsedNow())}` : '⏱️ timer not started';
+  $('#r-clip-list').innerHTML = (state.clips || []).slice(-5).reverse().map((c) =>
+    `<div>🎬 <b>${fmtElapsed(c.elapsedSec)}</b> ${esc(c.tag)} <small>${esc(c.note || '')}</small></div>`).join('');
 }
 async function refresh() {
   if (!room) { $('#remote-status').textContent = 'open your private /remote link'; return; }
@@ -69,6 +94,17 @@ document.addEventListener('click', async (e) => {
     const visibility = { donor: true, mic: true, nowPlaying: true, promo: true, alerts: true, ...(state.visibility || {}) };
     visibility[d.vis] = visibility[d.vis] === false ? true : false;
     pushState({ visibility });
+  }
+  if (d.clip) markClipRemote(d.clip);
+  if (d.topicLive) {
+    const q = (state.topic?.queue || []).find((x) => x.id === d.topicLive);
+    if (q) pushState({ topic: { ...state.topic, headline: q.headline, subtitle: q.subtitle, visible: true } }).then(() => toast('📰 Topic live'));
+  }
+  if (d.pin) {
+    const g = (state.gifts || []).find((x) => x.id === d.pin);
+    if (g) pushState({ spotlight: { auto: true, durationSec: 20, ...(state.spotlight || {}),
+      pinned: { id: g.id, donor: g.donor, platform: g.platform, cents: g.cents, note: g.note || '' } } })
+      .then(() => toast(`📌 Pinned ${g.donor}`));
   }
   if (d.add) {
     const donor = $('#r-donor').value.trim();
@@ -120,5 +156,38 @@ $('#r-end-live').onclick = async () => {
     toast('🏁 Archived + reset. See you next show!');
   }, 5000);
 };
+async function markClipRemote(tag) {
+  const note = $('#r-clip-note').value.trim();
+  const clip = { id: uid(), at: new Date().toISOString(), elapsedSec: elapsedNow(), tag, note };
+  await fetchState().catch(() => {});
+  await pushState({ clips: [...(state.clips || []), clip] });
+  $('#r-clip-note').value = '';
+  toast(`🎬 Clip marked ${fmtElapsed(clip.elapsedSec)} · ${tag}`);
+}
+$('#r-mark-clip').onclick = () => markClipRemote('Heater');
+$('#r-timer-start').onclick = () => pushState({ streamTimer: { startedAt: new Date().toISOString() } }).then(() => toast('⏱️ Timer started'));
+$('#r-timer-reset').onclick = () => pushState({ streamTimer: { startedAt: '' } });
+$('#r-clips-download').onclick = () => window.open('/api/clips.md?room=' + encodeURIComponent(room), '_blank');
+$('#r-topic-live').onclick = () => pushState({ topic: { ...(state.topic || {}), headline: $('#r-topic-headline').value.trim(), subtitle: $('#r-topic-subtitle').value.trim(), visible: true, queue: state.topic?.queue || [] } }).then(() => toast('📰 Topic live'));
+$('#r-topic-toggle').onclick = () => pushState({ topic: { ...(state.topic || {}), headline: $('#r-topic-headline').value.trim(), subtitle: $('#r-topic-subtitle').value.trim(), visible: !state.topic?.visible, queue: state.topic?.queue || [] } });
+$('#r-topic-queue-add').onclick = () => {
+  const headline = $('#r-topic-headline').value.trim(); if (!headline) { toast('Type a headline first.'); return; }
+  pushState({ topic: { ...(state.topic || {}), queue: [...(state.topic?.queue || []), { id: uid(), headline, subtitle: $('#r-topic-subtitle').value.trim() }] } })
+    .then(() => toast('Topic queued'));
+};
+const readVoteRemote = () => ({ prompt: $('#r-vote-prompt').value.trim() || 'TRUTH OR CAP?',
+  aLabel: $('#r-vote-a').value.trim() || 'LIGHT', bLabel: $('#r-vote-b').value.trim() || 'CAP',
+  aKeyword: state.vote?.aKeyword || '!light', bKeyword: state.vote?.bKeyword || '!cap',
+  aCount: state.vote?.aCount || 0, bCount: state.vote?.bCount || 0,
+  running: state.vote?.running !== false, visible: state.vote?.visible !== false });
+$('#r-vote-apply').onclick = () => pushState({ vote: { ...readVoteRemote(), visible: true } }).then(() => toast('🗳️ Vote updated'));
+$('#r-vote-start').onclick = () => { const v = readVoteRemote(); pushState({ vote: { ...v, running: !v.running, visible: true } }); };
+$('#r-vote-reset').onclick = () => pushState({ vote: { ...readVoteRemote(), aCount: 0, bCount: 0 } });
+$('#r-vote-toggle').onclick = () => { const v = readVoteRemote(); pushState({ vote: { ...v, visible: !v.visible } }); };
+$('#r-vote-a1').onclick = async () => { const r = await fetch('/api/vote?room=' + encodeURIComponent(room), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ side: 'a', count: 1 }) }); if (r.ok) refresh(); };
+$('#r-vote-b1').onclick = async () => { const r = await fetch('/api/vote?room=' + encodeURIComponent(room), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ side: 'b', count: 1 }) }); if (r.ok) refresh(); };
+$('#r-spot-auto').onclick = () => pushState({ spotlight: { durationSec: 20, pinned: null, ...(state.spotlight || {}), auto: state.spotlight?.auto === false } });
+$('#r-spot-clear').onclick = () => pushState({ spotlight: { durationSec: 20, ...(state.spotlight || {}), pinned: null, clearedAt: new Date().toISOString() } }).then(() => toast('Spotlight cleared'));
+setInterval(() => { if (state.streamTimer?.startedAt) renderShow(); }, 1000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 refresh(); setInterval(refresh, 4000);
