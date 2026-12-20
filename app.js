@@ -11,6 +11,8 @@ const DEFAULT_PROMO = [
   { label: 'CASH APP', text: 'Support the show', link: '$SELLYOULIGHT' },
   { label: 'VENMO', text: 'Support the show', link: '@mindchaosbrew' },
   { label: 'WEBSITE', text: 'Episodes, music & more', link: 'sellulightpodcast.com' },
+  { label: 'TOPIC JUMP', text: '$5 Spotlight · $10 Topic Jump · $20 Takeover · $50 Co-Pilot — you can buy the jump, you can\'t buy the take', link: 'Super Chat / $SELLYOULIGHT / @mindchaosbrew' },
+  { label: 'GOLD MIC LADDER', text: '10 Suno Request · 25 Receipts Drop · 40 Final Say Vote · 50 Full Glow + After-Show', link: 'Every paid donation counts — members keep the light on' },
 ];
 const defaultVisibility = () => ({ donor: true, mic: true, nowPlaying: true, promo: true, alerts: true });
 const defaultPromo = () => ({ enabled: false, index: 0, triggeredAt: '', intervalSec: 12, items: DEFAULT_PROMO });
@@ -552,7 +554,7 @@ $('#export-music-bundle')?.addEventListener('click', () => {
 /* ---------- HUD v2: promo rotator + automated alerts ---------- */
 function promoHTML() {
   const promo = live.promo || defaultPromo();
-  const items = promo.items?.length ? promo.items : DEFAULT_PROMO;
+  const stored = promo.items?.length ? promo.items : DEFAULT_PROMO; const items = [...stored, ...DEFAULT_PROMO.filter(d => !stored.some(i => i.label === d.label))];
   const triggered = promo.triggeredAt && (Date.now() - Date.parse(promo.triggeredAt) < 15000);
   if (!promo.enabled && !triggered) return '<div class="promo-card promo-hidden"></div>';
   const interval = (promo.intervalSec || 12) * 1000;
