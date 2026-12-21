@@ -7,6 +7,18 @@
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
+
+// Storage: D1 (LIVE_DB) preferred — free tier allows far more reads than KV,
+// whose daily read quota polling can exhaust. KV remains fallback.
+function store(env){
+  if(env.LIVE_DB) return {
+    async get(k){ const r=await env.LIVE_DB.prepare('SELECT v FROM kv WHERE k=?').bind(k).first(); return r?r.v:null; },
+    async put(k,v){ await env.LIVE_DB.prepare('INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(k,v).run(); }
+  };
+  if(env.LIVE_KV) return { get:(k)=>env.LIVE_KV.get(k), put:(k,v)=>env.LIVE_KV.put(k,v) };
+  return null;
+}
+
 async function roomKey(room) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('sellulight:' + room));
   return 'live:' + [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 40);
@@ -21,7 +33,7 @@ function cleanState(body) {
     count: Math.max(1, Math.min(100000, Math.round(Number(g.count) || 1))),
     note: String(g.note || '').slice(0, 200),
     createdAt: String(g.createdAt || '').slice(0, 40),
-  })).filter((g) => g.donor && (g.cents > 0 || g.platform === 'YouTube Gift' || g.platform === 'YouTube Membership')); // $0 gift/membership entries count toward Top Gifter + alerts, never the Super Chat total
+  })).filter((g) => g.donor && (g.cents > 0 || g.platform === 'YouTube Gift' || g.platform === 'YouTube Membership' || g.platform === 'YouTube Jewels')); // $0 gift/membership entries count toward Top Gifter + alerts, never the Super Chat total
   let nowPlaying = null;
   if (body.nowPlaying && body.nowPlaying.title) {
     const np = body.nowPlaying;
@@ -40,7 +52,7 @@ function cleanState(body) {
   })).filter((i) => i.label || i.text) : undefined;
   const songs = Array.isArray(body.songs) ? body.songs.slice(0, 100).map((s) => ({
     id: cleanStr(s.id, 40), title: cleanStr(s.title, 160), artist: cleanStr(s.artist, 120),
-    coverUrl: cleanStr(s.coverUrl, 200000), link: cleanStr(s.link, 300), active: !!s.active,
+    coverUrl: cleanStr(s.coverUrl, 200000), link: cleanStr(s.link, 300), audioUrl: cleanStr(s.audioUrl, 500), active: !!s.active,
   })).filter((s) => s.title) : undefined;
   const vis = body.visibility && typeof body.visibility === 'object' ? {
     donor: body.visibility.donor !== false, mic: body.visibility.mic !== false,
@@ -119,17 +131,17 @@ function cleanState(body) {
   };
 }
 export async function handleLive(request, env) {
-  if (!env.LIVE_KV) return json({ error: 'sync not configured' }, 501);
+  const db = store(env); if (!db) return json({ error: 'sync not configured' }, 501);
   const room = new URL(request.url).searchParams.get('room') || '';
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(room)) return json({ error: 'bad room' }, 400);
   const key = await roomKey(room);
   if (request.method === 'GET') {
-    const raw = await env.LIVE_KV.get(key);
+    const raw = await db.get(key);
     const state = raw ? JSON.parse(raw) : { gifts: [], goalCents: 50000, goalCount: 50, nowPlaying: null, updatedAt: null };
     // Sub-resources live in their own KV keys so rapid vote/clip/topic writes
     // never clobber gifts (and vice versa) under KV eventual consistency.
     for (const f of ['topic', 'vote', 'spotlight', 'clips', 'streamTimer']) {
-      try { const sub = await env.LIVE_KV.get(key + ':' + f); if (sub) state[f] = JSON.parse(sub); } catch {}
+      try { const sub = await db.get(key + ':' + f); if (sub) state[f] = JSON.parse(sub); } catch {}
     }
     return json(state);
   }
@@ -142,7 +154,7 @@ export async function handleLive(request, env) {
     // {gifts, goalCents, nowPlaying}. Preserve HUD v2 fields they omit so
     // promo/visibility/music state never gets wiped by a gift update.
     try {
-      const raw = await env.LIVE_KV.get(key);
+      const raw = await db.get(key);
       if (raw) {
         const prev = JSON.parse(raw);
         for (const f of ['promo', 'songs', 'visibility', 'alert', 'musicCommand', 'endLive', 'topic', 'vote', 'spotlight', 'clips', 'streamTimer']) {
@@ -155,33 +167,57 @@ export async function handleLive(request, env) {
     } catch {}
     for (const f of ['topic', 'vote', 'spotlight', 'clips', 'streamTimer']) {
       if (body[f] !== undefined && state[f] !== undefined) {
-        try { await env.LIVE_KV.put(key + ':' + f, JSON.stringify(state[f])); } catch {}
+        try { await db.put(key + ':' + f, JSON.stringify(state[f])); } catch {}
       }
     }
-    await env.LIVE_KV.put(key, JSON.stringify(state));
+    await db.put(key, JSON.stringify(state));
     return json(state);
   }
   return json({ error: 'method not allowed' }, 405);
 }
+export async function handleGift(request, env) {
+  const r = await loadRoom(request, env); if (r.error) return r.error;
+  let body = {};
+  if (request.method === 'POST') { try { body = await request.json(); } catch { return json({ error: 'bad json' }, 400); } }
+  else if (request.method === 'GET') { const q = new URL(request.url).searchParams; body = { donor: q.get('donor'), platform: q.get('platform'), count: q.get('count'), cents: q.get('cents'), note: q.get('note') }; }
+  else return json({ error: 'method not allowed' }, 405);
+  const donor = String(body.donor || '').slice(0, 80).trim();
+  const platform = String(body.platform || 'YouTube Jewels').slice(0, 60);
+  const count = Math.max(1, Math.min(100000, Math.round(Number(body.count) || 1)));
+  const cents = Math.max(0, Math.round(Number(body.cents) || 0));
+  if (!donor || donor.startsWith('%')) return json({ error: 'bad donor' }, 400);
+  const gift = { id: 'api-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8), donor, platform, cents, count, note: String(body.note || '').slice(0, 200), createdAt: new Date().toISOString() };
+  const state = { ...r.state, gifts: [...(r.state.gifts || []), gift].slice(-500), updatedAt: new Date().toISOString() };
+  await r.db.put(r.key, JSON.stringify(state));
+  return json({ ok: true, gift });
+}
+export async function handleReset(request, env) {
+  const r = await loadRoom(request, env); if (r.error) return r.error;
+  if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+  const state = { ...r.state, gifts: [], alert: { id: 'reset-' + Date.now().toString(36), cleared: true, at: new Date().toISOString() }, updatedAt: new Date().toISOString() };
+  await r.db.put(r.key, JSON.stringify(state));
+  return json({ ok: true, gifts: 0 });
+}
 const DEFAULT_VOTE = { prompt: 'TRUTH OR CAP?', aLabel: 'LIGHT', bLabel: 'CAP', aKeyword: '!light', bKeyword: '!cap', aCount: 0, bCount: 0, running: true, visible: true };
 const DEFAULT_TOPIC = { headline: '', subtitle: '', visible: false, queue: [] };
 async function loadRoom(request, env) {
-  if (!env.LIVE_KV) return { error: json({ error: 'sync not configured' }, 501) };
+  const db = store(env); if (!db) return { error: json({ error: 'sync not configured' }, 501) };
   const room = new URL(request.url).searchParams.get('room') || '';
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(room)) return { error: json({ error: 'bad room' }, 400) };
   const key = await roomKey(room);
-  const raw = await env.LIVE_KV.get(key);
+  const raw = await db.get(key);
   const state = raw ? JSON.parse(raw) : { gifts: [], goalCents: 50000, goalCount: 50, nowPlaying: null };
   for (const f of ['topic', 'vote', 'spotlight', 'clips', 'streamTimer']) {
-    try { const sub = await env.LIVE_KV.get(key + ':' + f); if (sub) state[f] = JSON.parse(sub); } catch {}
+    try { const sub = await db.get(key + ':' + f); if (sub) state[f] = JSON.parse(sub); } catch {}
   }
-  return { room, key, state };
+  return { room, key, state, db };
 }
 async function saveRoom(env, key, state) {
+  const db = store(env);
   // Sub-resource endpoints write only their own keys — never the main
   // gifts state — so they cannot wipe Streamer.bot donations.
   for (const f of ['topic', 'vote', 'spotlight', 'clips', 'streamTimer']) {
-    if (state[f] !== undefined) await env.LIVE_KV.put(key + ':' + f, JSON.stringify(state[f]));
+    if (state[f] !== undefined) await db.put(key + ':' + f, JSON.stringify(state[f]));
   }
 }
 export async function handleTopic(request, env) {
@@ -272,6 +308,8 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === '/api/live') return handleLive(request, env);
+    if (url.pathname === '/api/reset') return handleReset(request, env);
+    if (url.pathname === '/api/gift') return handleGift(request, env);
     if (url.pathname === '/api/topic') return handleTopic(request, env);
     if (url.pathname === '/api/vote') return handleVote(request, env);
     if (url.pathname === '/api/clips') return handleClips(request, env, false);

@@ -41,7 +41,7 @@
         <label>Donor name / handle<input id="f-donor" required autocomplete="off" placeholder="@GoldenHour"></label>
         <label>Platform
           <select id="f-platform">
-            <option>YouTube Super Chat</option><option>YouTube Gift</option><option>YouTube Membership</option>
+            <option>YouTube Super Chat</option><option>YouTube Gift</option><option>YouTube Membership</option><option>YouTube Jewels</option>
             <option>Cash App $SELLYOULIGHT</option><option>Venmo @mindchaosbrew</option><option>Other</option>
           </select></label>
         <div class="row">
@@ -70,6 +70,8 @@
         <h2>End the show</h2>
         <label>Stream title<input id="end-title" placeholder="Sell U Light Live — episode title"></label>
         <label>Stream date<input id="end-date" type="date"></label>
+        <button id="new-show-reset" class="gold big">🔄 New Show Reset</button>
+        <p class="hint">One tap before a new live: force-clears donors, gifts, jewels and the Gold Mic meter everywhere (control panel, phone, OBS). Backup/archive is untouched — use End Live first if you still need to archive.</p>
         <button id="end-live" class="gold big">End Live &amp; Reset Leaderboard</button>
         <p class="hint">Archives this stream into the permanent week-over-week backup, downloads its Obsidian <code>.md</code> log, then resets <b>only</b> the live board to zero. The backup never resets.</p>
       </div>

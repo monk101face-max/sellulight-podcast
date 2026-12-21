@@ -221,7 +221,7 @@ const form = $('#quick-add');
 if (form) form.addEventListener('submit', (e) => {
   e.preventDefault();
   const donor = $('#f-donor').value.trim(); const platform = $('#f-platform').value; const cents = Math.round(parseFloat($('#f-amount').value || '0') * 100);
-  if (!donor || (!(cents > 0) && !['YouTube Gift', 'YouTube Membership'].includes(platform))) { toast('Add a donor and an amount first ($0 is fine for Gift/Membership).'); return; }
+  if (!donor || (!(cents > 0) && !['YouTube Gift', 'YouTube Membership', 'YouTube Jewels'].includes(platform))) { toast('Add a donor and an amount first ($0 is fine for Gift/Membership).'); return; }
   const editId = $('#f-edit-id').value;
   const gift = { id: editId || uid(), donor, platform, cents, count: Math.max(1, parseInt($('#f-count')?.value || '1', 10) || 1), note: $('#f-note').value.trim(), createdAt: new Date().toISOString() };
   if (editId) live.gifts = live.gifts.map((g) => (g.id === editId ? { ...g, ...gift, createdAt: g.createdAt } : g));
@@ -240,6 +240,14 @@ document.addEventListener('click', (e) => {
   if (e.target.dataset?.weekZip) { const w = ws.find((x) => x.week === e.target.dataset.weekZip); downloadWeekBundle(w); toast('Obsidian bundle downloading 📦'); }
   if (e.target.dataset?.weekThanks) { $('#thanks-week').value = e.target.dataset.weekThanks;
     document.querySelector('[data-view="thanks"]').click(); $('#gen-thanks').click(); }
+});
+const resetBtn = $('#new-show-reset');
+if (resetBtn) resetBtn.addEventListener('click', async () => {
+  if (!confirm('New Show Reset?\n\nThis force-clears all donors, gifts, jewels and the Gold Mic meter on the control panel, phone and OBS. The week backup/archive is NOT touched.')) return;
+  live = { ...live, gifts: [], alert: { id: uid(), cleared: true, at: new Date().toISOString() } };
+  saveLive({ force: true }); renderAll();
+  try { const room = localStorage.getItem('sellulight.roomCode'); if (room) await fetch('/api/reset?room=' + encodeURIComponent(room), { method: 'POST' }); } catch {}
+  toast('🔄 New show — board cleared everywhere. The light is the standard!');
 });
 const endBtn = $('#end-live');
 if (endBtn) { $('#end-date').value = today(); endBtn.addEventListener('click', () => {
@@ -325,7 +333,7 @@ function pushLive(opts = {}) {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ gifts: live.gifts, goalCents: live.goalCents, goalCount: live.goalCount || 50, nowPlaying: live.nowPlaying,
           promo: live.promo || defaultPromo(), visibility: live.visibility || defaultVisibility(),
-          songs: (music?.songs || []).map((s) => ({ id: s.id, title: s.title, artist: s.artist, coverUrl: s.coverUrl?.startsWith('data:') && s.coverUrl.length > 200000 ? '' : s.coverUrl, link: s.link, active: s.active })),
+          songs: (music?.songs || []).map((s) => ({ id: s.id, title: s.title, artist: s.artist, audioUrl: s.audioUrl?.startsWith('data:') ? '' : (s.audioUrl || ''), coverUrl: s.coverUrl?.startsWith('data:') && s.coverUrl.length > 200000 ? '' : s.coverUrl, link: s.link, active: s.active })),
           alert: live.alert || undefined, musicCommand: live.musicCommand || undefined, endLive: live.endLive || undefined,
           topic: live.topic || defaultTopic(), vote: live.vote || defaultVote(), spotlight: live.spotlight || defaultSpotlight(), clips: live.clips || [], streamTimer: live.streamTimer || { startedAt: '' } }),
       });
@@ -353,6 +361,11 @@ async function pullLive() {
       clips: Array.isArray(data.clips) ? data.clips : (live.clips || []),
       streamTimer: data.streamTimer || live.streamTimer || { startedAt: '' },
       _updatedAt: data.updatedAt || null };
+    if ($('#quick-add') && Array.isArray(data.songs) && data.songs.length) {
+      const known = new Set((music.songs || []).map((x) => x.id));
+      const fresh = data.songs.filter((x) => x && x.title && !known.has(x.id));
+      if (fresh.length) { music.songs = [...(music.songs || []), ...fresh]; saveMusic(); renderMusic(); }
+    }
     localStorage.setItem(LIVE_KEY, JSON.stringify(live));
     return true;
   } catch { return false; }
@@ -361,7 +374,7 @@ function initSync() {
   const isWidget = document.body.dataset.widget || $('#ov-board');
   if (isWidget) {
     const tick = async () => { await pullLive(); renderOverlay(); renderHud(); };
-    tick(); setInterval(tick, 3000);
+    tick(); setInterval(tick, 6000);
   } else if ($('#quick-add')) { pullLive().then(() => { renderAll(); pushLive(); }); }
 }
 function topSupporter(gifts) {
@@ -375,15 +388,24 @@ function topGifter(gifts) {
   }
   return [...map.values()].sort((a, b) => b.count - a.count || b.cents - a.cents)[0] || null;
 }
+function topJewelGifter(gifts) {
+  const map = new Map();
+  for (const g of gifts.filter((x) => x.platform === 'YouTube Jewels')) {
+    const key = g.donor.trim().toLowerCase(); const old = map.get(key);
+    map.set(key, { donor: old?.donor ?? g.donor.trim(), count: (old?.count ?? 0) + (g.count || 0) });
+  }
+  return [...map.values()].sort((a, b) => b.count - a.count)[0] || null;
+}
 function superChatTotal(gifts) { return total(gifts.filter((g) => g.platform === 'YouTube Super Chat')); }
 // Gold Mic fills by COUNT of paid donations (amount > 0). $0 Gift/Membership never counts.
 function paidDonationCount(gifts) { return gifts.filter((g) => (g.cents || 0) > 0).length; }
 function donorHudHTML() {
-  const s = topSupporter(live.gifts); const g = topGifter(live.gifts);
+  const s = topSupporter(live.gifts); const g = topGifter(live.gifts); const j = topJewelGifter(live.gifts);
   return `<div class="hud-header"><span>SELL U LIGHT PODCAST</span><span class="hud-313">313</span></div>
   <div class="hud-rows">
     <div class="hud-row"><label>TOP SUPPORTER</label><div class="hud-who">${s ? esc(s.donor) : '— be the first light —'}</div><div class="hud-amt">${s ? money(s.cents) : ''}</div></div>
     <div class="hud-row"><label>TOP GIFTER</label><div class="hud-who">${g ? esc(g.donor) : '— gift a membership —'}</div><div class="hud-amt">${g ? g.count + ' 🎁' : ''}</div></div>
+    <div class="hud-row"><label>TOP JEWEL GIFTER</label><div class="hud-who">${j ? esc(j.donor) : '— send jewels —'}</div><div class="hud-amt">${j ? j.count + ' 💎' : ''}</div></div>
   </div>`;
 }
 function nowPlayingHTML() {
@@ -578,6 +600,7 @@ function chime() {
   } catch {}
 }
 function alertLabel(g) {
+  if (g.platform === 'YouTube Jewels') return '💎 JEWELS';
   if (g.platform === 'YouTube Gift') return '🎁 GIFTED MEMBERSHIPS';
   if (g.platform === 'YouTube Membership') return '👑 NEW MEMBER';
   if ((g.platform || '').includes('Sticker')) return '✨ SUPER STICKER';
@@ -639,7 +662,7 @@ async function controlPoll() {
     toast('📱 End Live from phone remote — archived + board reset.');
   }
 }
-if ($('#quick-add')) setInterval(controlPoll, 3000);
+if ($('#quick-add')) setInterval(controlPoll, 5000);
 /* Promo + chat CSS controls in the control panel */
 $('#promo-trigger')?.addEventListener('click', () => {
   live.promo = { ...(live.promo || defaultPromo()), triggeredAt: new Date().toISOString(), index: ((live.promo?.index || 0) + 1) };

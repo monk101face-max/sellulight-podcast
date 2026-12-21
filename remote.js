@@ -125,6 +125,12 @@ $('#r-goal-set').onclick = () => {
   const goalCount = Math.max(1, Math.round(parseFloat($('#r-goal').value || '50')));
   pushState({ goalCount }).then(() => toast(`🎙️ Super Chat Count Goal: ${goalCount}`));
 };
+$('#r-new-show-reset').onclick = async () => {
+  if (!confirm('New Show Reset?\n\nForce-clears donors, gifts, jewels and Gold Mic everywhere. Backup/archive untouched.')) return;
+  try { await fetch('/api/reset?room=' + encodeURIComponent(room), { method: 'POST' }); } catch {}
+  await fetchState().catch(() => {}); render();
+  toast('🔄 New show — board cleared everywhere!');
+};
 $('#r-end-live').onclick = async () => {
   await fetchState().catch(() => {});
   if (!state.gifts?.length) { toast('No gifts on the board yet.'); return; }
@@ -190,4 +196,4 @@ $('#r-spot-auto').onclick = () => pushState({ spotlight: { durationSec: 20, pinn
 $('#r-spot-clear').onclick = () => pushState({ spotlight: { durationSec: 20, ...(state.spotlight || {}), pinned: null, clearedAt: new Date().toISOString() } }).then(() => toast('Spotlight cleared'));
 setInterval(() => { if (state.streamTimer?.startedAt) renderShow(); }, 1000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
-refresh(); setInterval(refresh, 4000);
+refresh(); setInterval(refresh, 6000);
